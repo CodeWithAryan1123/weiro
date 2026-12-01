@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.*.local
+!.env.example
+coverage/
+.vite/
+*.log
+.DS_Store
+server/prisma/dev.db
+server/prisma/dev.db-journal
+admin-cookies.txt

@@ -1,0 +1,30 @@
+flows:
+  - source_loc: "client/src/context/AuthContext.jsx:9"
+    from_unit: frontend-auth
+    to_units: [frontend-home, frontend-catalogue, frontend-cart, frontend-checkout, frontend-account]
+    state_key: "HTTP-only auth cookies -> /api/auth/me -> AuthContext.user"
+    pairing: matched
+    must_preserve: true
+    verification_hint: "Login, refresh, logout, and expired access token must update all protected pages."
+  - source_loc: "server/src/services/cart.service.js:35"
+    from_unit: api-cart
+    to_units: [api-checkout, frontend-cart, frontend-checkout]
+    state_key: "active cart status, shipping method, item variant IDs, reserved inventory"
+    pairing: matched
+    must_preserve: true
+    verification_hint: "Checkout must read the same active cart and cannot trust client totals."
+  - source_loc: "server/src/services/payment.service.js:17"
+    from_unit: api-checkout
+    to_units: [api-payments]
+    state_key: "Order.status, Payment.status, inventory.reserved"
+    pairing: matched
+    must_preserve: true
+    verification_hint: "Repeated verify/webhook/failure events must not double-decrement or release inventory."
+  - source_loc: "client/src/data/products.js:1"
+    from_unit: frontend-catalogue
+    to_units: [frontend-product-detail]
+    state_key: "temporary product object and image array"
+    pairing: matched
+    must_preserve: false
+    must_confirm: runtime
+    verification_hint: "Navigate directly between product IDs and confirm no gallery state or product data leaks."

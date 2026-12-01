@@ -1,0 +1,6 @@
+unit: frontend-home
+commit: false
+candidate_splits:
+  - name: "navigation"
+    drivers: ["separate responsive interaction surface"]
+    rationale: "Header/mobile drawer can evolve independently from marketing sections."

@@ -1,0 +1,8 @@
+unit: api-products
+bindings:
+  - framework: Express
+    binding: "GET route/controller/service chain"
+    must_appear_in_target: true
+runtime_config:
+  - key: "DATABASE_URL"
+    must_appear_in_target: true

@@ -1,0 +1,10 @@
+unit: frontend-checkout
+bindings:
+  - framework: Razorpay
+    binding: "checkout SDK callback is not payment authority"
+    must_appear_in_target: true
+runtime_config:
+  - key: "VITE_API_URL"
+    must_appear_in_target: true
+  - key: "Razorpay public key from API"
+    must_appear_in_target: true

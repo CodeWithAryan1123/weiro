@@ -1,0 +1,8 @@
+unit: api-cart
+bindings:
+  - framework: Express
+    binding: "guest cookie and requireAuth branching"
+    must_appear_in_target: true
+runtime_config:
+  - key: "DATABASE_URL"
+    must_appear_in_target: true

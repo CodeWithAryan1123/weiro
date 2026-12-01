@@ -1,0 +1,16 @@
+unit: api-products
+source_anchors: ["server/src/services/product.service.js:20"]
+side_effects:
+  - effect: "database read with pagination and product mapping"
+    must_preserve: true
+branches:
+  - condition: "filters/sort/search query present"
+    behavior: "compose Prisma where/orderBy"
+    must_preserve: true
+error_paths:
+  - condition: "database unavailable or invalid query"
+    contract: "central error response; no fake production success"
+    must_preserve: true
+concurrency:
+  model: "stateless HTTP request"
+  tx_boundary: "Prisma read transaction for items and count"

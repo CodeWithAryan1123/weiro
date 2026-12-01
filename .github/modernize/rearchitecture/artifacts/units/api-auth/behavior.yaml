@@ -1,0 +1,18 @@
+unit: api-auth
+source_anchors: ["server/src/services/auth.service.js:1"]
+side_effects:
+  - effect: "create/revoke refresh tokens and set/clear HTTP-only cookies"
+    must_preserve: true
+  - effect: "create verification/reset token records"
+    must_preserve: true
+branches:
+  - condition: "invalid or expired access/refresh token"
+    behavior: "401 without token details"
+    must_preserve: true
+error_paths:
+  - condition: "duplicate email"
+    contract: "409 account conflict"
+    must_preserve: true
+concurrency:
+  model: "stateless HTTP with database token state"
+  tx_boundary: "registration and reset operations use Prisma transactions"

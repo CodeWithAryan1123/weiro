@@ -1,0 +1,6 @@
+unit: api-customer-account
+bindings:
+  - framework: Express
+    binding: "global requireAuth middleware"
+    must_appear_in_target: true
+runtime_config: []

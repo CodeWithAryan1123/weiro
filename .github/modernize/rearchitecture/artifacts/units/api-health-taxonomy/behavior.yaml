@@ -1,0 +1,13 @@
+unit: api-health-taxonomy
+source_anchors: ["server/src/app.js:20"]
+side_effects:
+  - effect: "return health/taxonomy responses"
+    must_preserve: true
+branches: []
+error_paths:
+  - condition: "unknown route"
+    contract: "central notFound/error response"
+    must_preserve: true
+concurrency:
+  model: "stateless HTTP"
+  tx_boundary: null

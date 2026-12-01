@@ -1,0 +1,6 @@
+unit: api-customer-account
+commit: false
+candidate_splits:
+  - name: "orders-and-addresses"
+    drivers: ["distinct resource ownership and lifecycle"]
+    rationale: "The current account surface is broader than one coherent resource."

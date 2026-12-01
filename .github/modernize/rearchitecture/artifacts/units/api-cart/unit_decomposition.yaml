@@ -1,0 +1,6 @@
+unit: api-cart
+commit: false
+candidate_splits:
+  - name: "cart-identity"
+    drivers: ["guest cookie, authenticated cart, merge"]
+    rationale: "Identity resolution is a separate correctness boundary."

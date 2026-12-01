@@ -1,0 +1,24 @@
+strategy: partial_boundary
+user_intent:
+  summary: "Analyze and optimize the existing e-commerce application without requesting a rewrite."
+  cleanup_required: false
+  acceptance_criteria:
+    - "Existing browsing, auth, cart, checkout, and payment behavior remains available."
+    - "Database-backed runtime is the single production source of truth."
+    - "Critical payment and inventory transitions are safe and observable."
+must_rewrite:
+  - source_loc: "client/src/pages/Shop.jsx:35"
+    reason: "Remove production reliance on temporary catalogue fallback once API health is established."
+  - source_loc: "server/src/services/checkout.service.js:3"
+    reason: "Harden coupon, order-number, and inventory transaction invariants."
+  - source_loc: "server/src/services/payment.service.js:17"
+    reason: "Make payment settlement idempotent and refund state transactional."
+copy_as_is:
+  - source_loc: "server/src/app.js:15"
+    reason: "Raw webhook body must remain before JSON parsing."
+legacy_allowed_to_remain:
+  - source_loc: "client/src/data/products.js:1"
+    reason: "Temporary seed/fallback data may remain for local demo mode, but must be explicitly gated."
+defer_cleanup:
+  - source_loc: "client/src/pages/Account.jsx:5"
+    reason: "Placeholder account tabs are product-scope work, not required to stabilize the payment boundary."

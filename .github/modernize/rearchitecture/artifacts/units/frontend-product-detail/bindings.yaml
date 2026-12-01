@@ -1,0 +1,8 @@
+unit: frontend-product-detail
+bindings:
+  - framework: React Router
+    binding: "useParams product identifier"
+    must_appear_in_target: true
+runtime_config:
+  - key: "VITE_API_URL"
+    must_appear_in_target: true

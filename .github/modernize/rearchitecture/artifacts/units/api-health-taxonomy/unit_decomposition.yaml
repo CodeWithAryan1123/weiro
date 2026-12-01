@@ -1,0 +1,6 @@
+unit: api-health-taxonomy
+commit: false
+candidate_splits:
+  - name: "health"
+    drivers: ["operational probe has no taxonomy dependency"]
+    rationale: "Health and taxonomy have different operational consumers."

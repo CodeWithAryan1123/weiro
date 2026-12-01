@@ -1,0 +1,21 @@
+unit: api-checkout
+source_anchors: ["server/src/services/checkout.service.js:3"]
+side_effects:
+  - effect: "create order/payment/shipment and reserve inventory"
+    must_preserve: true
+  - effect: "convert active cart"
+    must_preserve: true
+branches:
+  - condition: "empty cart/address missing/stock insufficient"
+    behavior: "abort transaction with explicit status"
+    must_preserve: true
+  - condition: "coupon supplied"
+    behavior: "validate and increment usage"
+    must_preserve: true
+error_paths:
+  - condition: "duplicate submission"
+    contract: "must not create duplicate order"
+    must_preserve: true
+concurrency:
+  model: "database transaction"
+  tx_boundary: "entire cart read, pricing, order creation, inventory reservation and cart conversion"

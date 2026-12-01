@@ -1,0 +1,6 @@
+unit: api-checkout
+commit: false
+candidate_splits:
+  - name: "pricing"
+    drivers: ["coupon, shipping, integer money calculations"]
+    rationale: "Server pricing should be independently tested and reused by payment/order views."

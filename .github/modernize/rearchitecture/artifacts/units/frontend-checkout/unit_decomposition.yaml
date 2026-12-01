@@ -1,0 +1,6 @@
+unit: frontend-checkout
+commit: false
+candidate_splits:
+  - name: "payment-state-machine"
+    drivers: ["pending/failed/retry/success transitions"]
+    rationale: "Payment state is complex enough to isolate from address/review UI."

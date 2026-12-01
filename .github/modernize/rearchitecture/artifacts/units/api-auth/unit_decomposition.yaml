@@ -1,0 +1,6 @@
+unit: api-auth
+commit: false
+candidate_splits:
+  - name: "credential-recovery"
+    drivers: ["password reset and email verification token flows"]
+    rationale: "Recovery lifecycle has distinct security and messaging concerns."

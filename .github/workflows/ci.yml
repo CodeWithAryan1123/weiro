@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: weiro_cart_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d weiro_cart_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run prisma:generate
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: node client/tests/bundle-budget.mjs
+      - name: Test cart, checkout and payment settlement against PostgreSQL
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/weiro_cart_test
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/weiro_cart_test
+        run: |
+          npm exec --workspace server -- prisma migrate deploy
+          npm run test:integration --workspace server
+      - name: Run built storefront browser regressions
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: |
+          for test in client/tests/*.smoke.mjs; do node "$test" || exit 1; done

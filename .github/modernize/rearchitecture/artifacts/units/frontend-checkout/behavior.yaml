@@ -1,0 +1,16 @@
+unit: frontend-checkout
+source_anchors: ["client/src/pages/Checkout.jsx:9"]
+side_effects:
+  - effect: "submit checkout and launch Razorpay"
+    must_preserve: true
+branches:
+  - condition: "payment pending/failed"
+    behavior: "show processing/failure/retry path"
+    must_preserve: true
+error_paths:
+  - condition: "server total or address error"
+    contract: "do not trust client totals; keep user on recoverable step"
+    must_preserve: true
+concurrency:
+  model: "React multi-step state"
+  tx_boundary: "server checkout transaction"

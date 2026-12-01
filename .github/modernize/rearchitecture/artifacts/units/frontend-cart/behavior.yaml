@@ -1,0 +1,19 @@
+unit: frontend-cart
+source_anchors: ["client/src/pages/Cart.jsx:7"]
+side_effects:
+  - effect: "load and mutate cart"
+    must_preserve: true
+branches:
+  - condition: "logged out"
+    behavior: "show login/signup instead of pretending cart is available"
+    must_preserve: true
+  - condition: "empty cart"
+    behavior: "show continue-shopping action"
+    must_preserve: true
+error_paths:
+  - condition: "cart API unavailable"
+    contract: "render explicit error/retry state"
+    must_preserve: true
+concurrency:
+  model: "React effects and mutation handlers"
+  tx_boundary: null

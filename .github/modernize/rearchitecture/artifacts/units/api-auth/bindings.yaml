@@ -1,0 +1,12 @@
+unit: api-auth
+bindings:
+  - framework: Express
+    binding: "auth routes plus auth middleware"
+    must_appear_in_target: true
+runtime_config:
+  - key: "ACCESS_SECRET"
+    must_appear_in_target: true
+  - key: "REFRESH_SECRET"
+    must_appear_in_target: true
+  - key: "COOKIE_SECURE"
+    must_appear_in_target: true

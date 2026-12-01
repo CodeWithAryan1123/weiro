@@ -1,0 +1,6 @@
+unit: frontend-catalogue
+commit: false
+candidate_splits:
+  - name: "catalogue-query-state"
+    drivers: ["filter/sort/search state density"]
+    rationale: "Separating query state would reduce page complexity and request coupling."

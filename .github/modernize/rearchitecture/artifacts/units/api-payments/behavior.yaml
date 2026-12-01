@@ -1,0 +1,23 @@
+unit: api-payments
+source_anchors: ["server/src/services/payment.service.js:17"]
+side_effects:
+  - effect: "create Razorpay order and persist provider IDs"
+    must_preserve: true
+  - effect: "verify callbacks/webhooks and settle payment/inventory"
+    must_preserve: true
+  - effect: "refund captured payment"
+    must_preserve: true
+branches:
+  - condition: "duplicate webhook event"
+    behavior: "return duplicate without replaying effects"
+    must_preserve: true
+  - condition: "payment failed"
+    behavior: "release reserved inventory"
+    must_preserve: true
+error_paths:
+  - condition: "invalid HMAC or order mismatch"
+    contract: "reject without changing payment state"
+    must_preserve: true
+concurrency:
+  model: "provider callbacks plus HTTP requests"
+  tx_boundary: "payment status and inventory settlement transaction"

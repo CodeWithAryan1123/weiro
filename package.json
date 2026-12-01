@@ -1,0 +1,24 @@
+{
+  "name": "silver-jewellery-store",
+  "private": true,
+  "overrides": {
+    "deepmerge-ts": "8.0.0",
+    "effect": "3.22.5"
+  },
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev:client": "npm --workspace client run dev",
+    "dev:server": "npm --workspace server run dev",
+    "build": "npm --workspace client run build",
+    "test": "npm --workspace server test",
+    "lint": "npm --workspace client run lint && npm --workspace server run lint",
+    "prisma:generate": "npm --workspace server run prisma:generate",
+    "prisma:migrate": "npm --workspace server run prisma:migrate"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

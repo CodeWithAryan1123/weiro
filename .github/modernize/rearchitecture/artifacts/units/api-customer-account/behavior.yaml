@@ -1,0 +1,13 @@
+unit: api-customer-account
+source_anchors: ["server/src/controllers/customer.controller.js:1"]
+side_effects:
+  - effect: "read/update authenticated customer resources"
+    must_preserve: true
+branches:
+  - condition: "user is not owner of resource"
+    behavior: "reject access"
+    must_preserve: true
+error_paths: []
+concurrency:
+  model: "stateless authenticated HTTP"
+  tx_boundary: null

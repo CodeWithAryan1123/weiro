@@ -1,0 +1,6 @@
+unit: frontend-home
+bindings:
+  - framework: React
+    binding: "route component rendered by React Router"
+    must_appear_in_target: true
+runtime_config: []

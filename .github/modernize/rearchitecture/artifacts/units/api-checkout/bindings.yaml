@@ -1,0 +1,8 @@
+unit: api-checkout
+bindings:
+  - framework: Prisma
+    binding: "$transaction callback"
+    must_appear_in_target: true
+runtime_config:
+  - key: "DATABASE_URL"
+    must_appear_in_target: true

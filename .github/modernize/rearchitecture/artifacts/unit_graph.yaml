@@ -1,0 +1,307 @@
+units:
+  - name: frontend-home
+    trigger: page
+    trigger_detail: "GET /"
+    source_anchors:
+      - path: client/src/pages/Home.jsx
+        line: 1
+      - path: client/src/App.jsx
+        line: 12
+    exported_signature:
+      - method: "ReactElement Home()"
+        source_loc: "client/src/pages/Home.jsx:73"
+        stability: must_preserve
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: frontend-catalogue
+        via: "product/category links"
+      - unit: frontend-product-detail
+        via: "product links"
+    shared_refs:
+      - module: frontend-auth-context
+        used_fields: [user]
+
+  - name: frontend-catalogue
+    trigger: page
+    trigger_detail: "GET /shop, /category/:category, /collections/:collection, /best-sellers, /new-arrivals, /featured"
+    source_anchors:
+      - path: client/src/pages/Shop.jsx
+        line: 35
+      - path: client/src/components/CatalogueCard.jsx
+        line: 6
+    exported_signature:
+      - method: "ReactElement Shop()"
+        source_loc: "client/src/pages/Shop.jsx:35"
+        stability: must_preserve
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: api-products
+        via: "getProducts"
+      - unit: frontend-product-detail
+        via: "product links"
+      - unit: frontend-auth
+        via: "quick add redirect"
+    shared_refs:
+      - module: frontend-temporary-catalogue
+        used_fields: [products, categories]
+      - module: frontend-currency
+        used_fields: [formatCurrency]
+      - module: frontend-auth-context
+        used_fields: [user]
+
+  - name: frontend-product-detail
+    trigger: page
+    trigger_detail: "GET /product/:id"
+    source_anchors:
+      - path: client/src/pages/ProductDetail.jsx
+        line: 9
+    exported_signature:
+      - method: "ReactElement ProductDetail()"
+        source_loc: "client/src/pages/ProductDetail.jsx:9"
+        stability: must_preserve
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: api-products
+        via: "getProduct"
+      - unit: api-cart
+        via: "addCartItem"
+    shared_refs:
+      - module: frontend-temporary-catalogue
+        used_fields: [products]
+      - module: frontend-currency
+        used_fields: [formatCurrency]
+
+  - name: frontend-auth
+    trigger: page
+    trigger_detail: "GET /login, /register, /forgot-password, /reset-password"
+    source_anchors:
+      - path: client/src/pages/Auth.jsx
+        line: 6
+      - path: client/src/pages/PasswordRecovery.jsx
+        line: 1
+    exported_signature:
+      - method: "ReactElement Auth()"
+        source_loc: "client/src/pages/Auth.jsx:6"
+        stability: must_preserve
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: api-auth
+        via: "authApi"
+    shared_refs:
+      - module: frontend-auth-context
+        used_fields: [user, loading, signIn, signUp, signOut]
+
+  - name: frontend-cart
+    trigger: page
+    trigger_detail: "GET /cart"
+    source_anchors:
+      - path: client/src/pages/Cart.jsx
+        line: 7
+    exported_signature:
+      - method: "ReactElement Cart()"
+        source_loc: "client/src/pages/Cart.jsx:7"
+        stability: must_preserve
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: api-cart
+        via: "getCart, updateCartItem, removeCartItem"
+      - unit: frontend-auth
+        via: "unauthenticated login gate"
+    shared_refs:
+      - module: frontend-auth-context
+        used_fields: [user, loading]
+      - module: frontend-currency
+        used_fields: [formatCurrency]
+
+  - name: frontend-checkout
+    trigger: page
+    trigger_detail: "GET /checkout"
+    source_anchors:
+      - path: client/src/pages/Checkout.jsx
+        line: 9
+    exported_signature:
+      - method: "ReactElement Checkout()"
+        source_loc: "client/src/pages/Checkout.jsx:9"
+        stability: must_preserve
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: api-cart
+        via: "getCart, setShipping"
+      - unit: api-checkout
+        via: "placeOrder"
+      - unit: api-payments
+        via: "createPaymentOrder, verifyPayment"
+    shared_refs:
+      - module: frontend-auth-context
+        used_fields: [user, loading]
+      - module: frontend-currency
+        used_fields: [formatCurrency]
+
+  - name: frontend-account
+    trigger: page
+    trigger_detail: "GET /account"
+    source_anchors:
+      - path: client/src/pages/Account.jsx
+        line: 5
+    exported_signature:
+      - method: "ReactElement Account()"
+        source_loc: "client/src/pages/Account.jsx:5"
+        stability: must_preserve
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: api-auth
+        via: "signOut"
+      - unit: api-customer-account
+        via: "future account data endpoints"
+    shared_refs:
+      - module: frontend-auth-context
+        used_fields: [user, loading, signOut]
+
+  - name: api-products
+    trigger: api
+    trigger_detail: "GET /api/products, GET /api/products/:slug"
+    source_anchors:
+      - path: server/src/routes/product.routes.js
+        line: 4
+      - path: server/src/services/product.service.js
+        line: 20
+    exported_signature:
+      - method: "GET /api/products -> {items,pagination}"
+        source_loc: "server/src/controllers/product.controller.js:3"
+        stability: must_preserve
+      - method: "GET /api/products/:slug -> product"
+        source_loc: "server/src/controllers/product.controller.js:7"
+        stability: must_preserve
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs:
+      - module: prisma-client
+        used_fields: [product, productImage, productVariant, category, collection, review]
+
+  - name: api-auth
+    trigger: api
+    trigger_detail: "POST /api/auth/register|login|refresh|logout|verify|forgot-password|reset-password; GET /api/auth/me"
+    source_anchors:
+      - path: server/src/routes/auth.routes.js
+        line: 1
+      - path: server/src/services/auth.service.js
+        line: 1
+    exported_signature:
+      - method: "POST /api/auth/login -> {user}"
+        source_loc: "server/src/controllers/auth.controller.js:17"
+        stability: frozen
+      - method: "POST /api/auth/register -> {user,verificationToken?}"
+        source_loc: "server/src/controllers/auth.controller.js:7"
+        stability: frozen
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs:
+      - module: prisma-client
+        used_fields: [user, refreshToken, authToken]
+      - module: auth-cookie-contract
+        used_fields: [weiro_access, weiro_refresh]
+
+  - name: api-cart
+    trigger: api
+    trigger_detail: "GET|POST|PATCH|DELETE /api/cart and /api/cart/items"
+    source_anchors:
+      - path: server/src/routes/cart.routes.js
+        line: 4
+      - path: server/src/services/cart.service.js
+        line: 35
+    exported_signature:
+      - method: "GET /api/cart -> serialized cart"
+        source_loc: "server/src/controllers/cart.controller.js:10"
+        stability: must_preserve
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs:
+      - module: prisma-client
+        used_fields: [cart, cartItem, product, productVariant, inventory]
+      - module: guest-cart-cookie
+        used_fields: [weiro_guest_cart]
+
+  - name: api-checkout
+    trigger: api
+    trigger_detail: "POST /api/checkout"
+    source_anchors:
+      - path: server/src/routes/checkout.routes.js
+        line: 1
+      - path: server/src/services/checkout.service.js
+        line: 3
+    exported_signature:
+      - method: "POST /api/checkout -> order with payment and shipment"
+        source_loc: "server/src/controllers/checkout.controller.js:3"
+        stability: frozen
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: api-cart
+        via: "active cart state"
+      - unit: api-payments
+        via: "payment record"
+    shared_refs:
+      - module: prisma-client
+        used_fields: [cart, order, orderItem, payment, shipment, coupon, inventory]
+
+  - name: api-payments
+    trigger: api
+    trigger_detail: "POST /api/payments/order|verify|refund and POST /api/payments/webhook"
+    source_anchors:
+      - path: server/src/routes/payment.routes.js
+        line: 1
+      - path: server/src/services/payment.service.js
+        line: 1
+    exported_signature:
+      - method: "POST /api/payments/verify -> {payment,orderId,status}"
+        source_loc: "server/src/services/payment.service.js:53"
+        stability: frozen
+      - method: "POST /api/payments/webhook -> processed/duplicate"
+        source_loc: "server/src/services/payment.service.js:59"
+        stability: frozen
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: api-checkout
+        via: "order/payment records"
+    shared_refs:
+      - module: prisma-client
+        used_fields: [payment, paymentWebhookEvent, order, orderItem, inventory]
+      - module: razorpay-client
+        used_fields: [orders.create, payments.refund]
+
+  - name: api-customer-account
+    trigger: api
+    trigger_detail: "GET|PATCH /api/account, /api/orders, /api/addresses, /api/wishlist, /api/reviews"
+    source_anchors:
+      - path: server/src/routes/account.routes.js
+        line: 1
+      - path: server/src/controllers/customer.controller.js
+        line: 1
+    exported_signature:
+      - method: "protected customer resource endpoints"
+        source_loc: "server/src/app.js:25"
+        stability: must_preserve
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: api-auth
+        via: "requireAuth"
+    shared_refs:
+      - module: prisma-client
+        used_fields: [user, address, order, wishlist, review]
+
+  - name: api-health-taxonomy
+    trigger: api
+    trigger_detail: "GET /api/health and taxonomy endpoints under /api"
+    source_anchors:
+      - path: server/src/app.js
+        line: 20
+      - path: server/src/routes/health.routes.js
+        line: 1
+      - path: server/src/routes/taxonomy.routes.js
+        line: 1
+    exported_signature:
+      - method: "GET /api/health -> {status,service,timestamp}"
+        source_loc: "server/src/controllers/health.controller.js:1"
+        stability: frozen
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs: []

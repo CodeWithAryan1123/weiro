@@ -1,0 +1,8 @@
+unit: frontend-auth
+bindings:
+  - framework: React Context
+    binding: "AuthProvider wraps application root"
+    must_appear_in_target: true
+runtime_config:
+  - key: "VITE_API_URL"
+    must_appear_in_target: true

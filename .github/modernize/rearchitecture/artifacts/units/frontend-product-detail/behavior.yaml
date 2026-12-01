@@ -1,0 +1,19 @@
+unit: frontend-product-detail
+source_anchors: ["client/src/pages/ProductDetail.jsx:9"]
+side_effects:
+  - effect: "product fetch, gallery selection, cart add, wishlist interaction"
+    must_preserve: true
+branches:
+  - condition: "product ID changes"
+    behavior: "reset selected image and size"
+    must_preserve: true
+  - condition: "no backend variant"
+    behavior: "cannot complete real cart mutation"
+    must_preserve: false
+error_paths:
+  - condition: "product not found/API failure"
+    contract: "render a recoverable error or demo state"
+    must_preserve: true
+concurrency:
+  model: "React effects"
+  tx_boundary: null

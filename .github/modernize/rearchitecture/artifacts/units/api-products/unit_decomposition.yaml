@@ -1,0 +1,6 @@
+unit: api-products
+commit: false
+candidate_splits:
+  - name: "query-builder"
+    drivers: ["filter and sorting combinations"]
+    rationale: "Query validation and mapping can be independently tested."

@@ -1,0 +1,13 @@
+unit: frontend-account
+source_anchors: ["client/src/pages/Account.jsx:5"]
+side_effects:
+  - effect: "logout and protected navigation"
+    must_preserve: true
+branches:
+  - condition: "no authenticated user"
+    behavior: "redirect to login"
+    must_preserve: true
+error_paths: []
+concurrency:
+  model: "React context and local tab state"
+  tx_boundary: null

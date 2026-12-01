@@ -1,0 +1,12 @@
+unit: api-payments
+bindings:
+  - framework: Razorpay
+    binding: "raw webhook bytes and HMAC signature"
+    must_appear_in_target: true
+runtime_config:
+  - key: "RAZORPAY_KEY_ID"
+    must_appear_in_target: true
+  - key: "RAZORPAY_KEY_SECRET"
+    must_appear_in_target: true
+  - key: "RAZORPAY_WEBHOOK_SECRET"
+    must_appear_in_target: true

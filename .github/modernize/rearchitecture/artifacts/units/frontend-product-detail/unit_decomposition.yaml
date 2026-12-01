@@ -1,0 +1,6 @@
+unit: frontend-product-detail
+commit: false
+candidate_splits:
+  - name: "product-gallery"
+    drivers: ["image zoom/gallery state"]
+    rationale: "Gallery behavior is independently testable and responsive."

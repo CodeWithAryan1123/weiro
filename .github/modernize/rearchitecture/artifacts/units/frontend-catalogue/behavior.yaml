@@ -1,0 +1,21 @@
+unit: frontend-catalogue
+source_anchors: ["client/src/pages/Shop.jsx:35", "client/src/components/CatalogueCard.jsx:6"]
+side_effects:
+  - effect: "GET catalogue request and navigation to product/category routes"
+    must_preserve: true
+  - effect: "quick-add cart mutation for real variants"
+    must_preserve: true
+branches:
+  - condition: "API unavailable"
+    behavior: "currently uses temporary catalogue fallback"
+    must_preserve: false
+  - condition: "filters/sort/search change"
+    behavior: "derive visible product list"
+    must_preserve: true
+error_paths:
+  - condition: "catalogue request fails"
+    contract: "showing temporary data can hide operational failure"
+    must_preserve: false
+concurrency:
+  model: "React effects and event handlers"
+  tx_boundary: null

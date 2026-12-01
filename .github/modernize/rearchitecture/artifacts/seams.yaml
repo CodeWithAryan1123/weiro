@@ -1,0 +1,21 @@
+seams:
+  - source: inferred
+    seam: "client fallback catalogue -> server product API"
+    frozen_side: "server/src/services/product.service.js"
+    frozen_side_rule: "Do not change the existing mapped API shape without versioning or updating every client consumer."
+    protocol_shift: true
+    bridge_points:
+      - mapping_rule: "Use API product fields as canonical; activate temporary data only when an explicit demo-mode flag is true, not for arbitrary network/database errors."
+        edge_cases: "Distinguish 404/empty catalogue from 5xx/network failure; surface failures instead of showing stale products."
+        idempotency_retry: "GET retries are safe; do not retry mutations through the fallback bridge."
+        fallback: "Render an error/retry state in production and demo data only in local demo mode."
+  - source: inferred
+    seam: "checkout order creation -> Razorpay settlement"
+    frozen_side: "Razorpay webhook contract"
+    frozen_side_rule: "Treat webhook raw bytes, signature verification, event IDs, and provider IDs as immutable external contract requirements."
+    protocol_shift: true
+    bridge_points:
+      - mapping_rule: "Map verified provider events to one internal payment transition guarded by current status and a database transaction."
+        edge_cases: "Handle duplicate event, delayed event, payment.failed after retry, partial/full refund, and unknown order."
+        idempotency_retry: "Persist provider event ID before processing and make transition plus inventory effects atomic."
+        fallback: "Leave payment pending and enqueue/reconcile unknown or out-of-order events; never mark paid from client callback alone."

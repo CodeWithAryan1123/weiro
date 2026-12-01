@@ -1,0 +1,6 @@
+unit: api-health-taxonomy
+bindings:
+  - framework: Express
+    binding: "health route is mounted before protected API routes"
+    must_appear_in_target: true
+runtime_config: []

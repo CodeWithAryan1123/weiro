@@ -1,0 +1,52 @@
+modules:
+  - source_loc: "server/src/utils/prisma.js:1"
+    kind: infrastructure
+    used_by_units: [api-products, api-auth, api-cart, api-checkout, api-payments, api-customer-account]
+    fields:
+      - name: prisma
+        type: "PrismaClient"
+        must_preserve: true
+    split_candidate: false
+    migration_strategy: "Keep one process-scoped Prisma client; add lifecycle shutdown and explicit database readiness."
+  - source_loc: "client/src/context/AuthContext.jsx:1"
+    kind: shared_state
+    used_by_units: [frontend-home, frontend-catalogue, frontend-auth, frontend-cart, frontend-checkout, frontend-account]
+    fields:
+      - name: user
+        type: "public user|null"
+        must_preserve: true
+      - name: loading
+        type: boolean
+        must_preserve: true
+      - name: signIn
+        type: function
+        must_preserve: true
+      - name: signUp
+        type: function
+        must_preserve: true
+      - name: signOut
+        type: function
+        must_preserve: true
+    split_candidate: false
+    migration_strategy: "Retain one auth provider and add a typed API error/result boundary."
+  - source_loc: "client/src/data/products.js:1"
+    kind: fallback_data
+    used_by_units: [frontend-home, frontend-catalogue, frontend-product-detail]
+    fields:
+      - name: products
+        type: "array"
+        must_preserve: false
+      - name: categories
+        type: "array"
+        must_preserve: false
+    split_candidate: true
+    migration_strategy: "Move demo data behind an explicit development/demo flag and do not silently substitute it for production API failures."
+  - source_loc: "client/src/utils/currency.js:1"
+    kind: shared_utility
+    used_by_units: [frontend-catalogue, frontend-product-detail, frontend-cart, frontend-checkout]
+    fields:
+      - name: formatCurrency
+        type: "function(number): string"
+        must_preserve: true
+    split_candidate: false
+    migration_strategy: "Keep one INR formatter and document rupee-versus-paise boundaries."

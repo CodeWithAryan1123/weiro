@@ -1,0 +1,21 @@
+unit: api-cart
+source_anchors: ["server/src/services/cart.service.js:35"]
+side_effects:
+  - effect: "create/find guest or user cart and serialize totals"
+    must_preserve: true
+  - effect: "mutate cart items and shipping method"
+    must_preserve: true
+branches:
+  - condition: "DATABASE_URL missing"
+    behavior: "development empty-cart fallback"
+    must_preserve: false
+  - condition: "inventory insufficient"
+    behavior: "reject mutation"
+    must_preserve: true
+error_paths:
+  - condition: "variant does not belong to product"
+    contract: "reject request"
+    must_preserve: true
+concurrency:
+  model: "stateless HTTP with Prisma mutations"
+  tx_boundary: "cart writes and merge operations"

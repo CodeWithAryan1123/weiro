@@ -1,0 +1,6 @@
+unit: api-payments
+commit: false
+candidate_splits:
+  - name: "settlement-reconciliation"
+    drivers: ["callback, webhook, retry and refund transitions"]
+    rationale: "A state machine/reconciliation worker would reduce duplicated transition risk."

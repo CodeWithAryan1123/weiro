@@ -1,0 +1,6 @@
+unit: frontend-cart
+commit: false
+candidate_splits:
+  - name: "cart-line-item"
+    drivers: ["quantity/remove mutations and derived totals"]
+    rationale: "Line item behavior can be isolated for focused tests."

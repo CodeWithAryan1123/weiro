@@ -1,0 +1,8 @@
+unit: frontend-cart
+bindings:
+  - framework: React Router
+    binding: "checkout and product navigation"
+    must_appear_in_target: true
+runtime_config:
+  - key: "VITE_API_URL"
+    must_appear_in_target: true

@@ -1,0 +1,6 @@
+unit: frontend-account
+commit: false
+candidate_splits:
+  - name: "account-resources"
+    drivers: ["orders, addresses, wishlist and profile have separate contracts"]
+    rationale: "Each tab should become an API-backed resource rather than one placeholder page."

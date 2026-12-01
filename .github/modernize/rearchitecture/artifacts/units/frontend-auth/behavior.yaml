@@ -1,0 +1,16 @@
+unit: frontend-auth
+source_anchors: ["client/src/pages/Auth.jsx:6", "client/src/context/AuthContext.jsx:1"]
+side_effects:
+  - effect: "set HTTP-only session through auth API"
+    must_preserve: true
+branches:
+  - condition: "unauthenticated protected route"
+    behavior: "redirect/login gate"
+    must_preserve: true
+error_paths:
+  - condition: "invalid credentials"
+    contract: "show server error without exposing secrets"
+    must_preserve: true
+concurrency:
+  model: "React context initialization"
+  tx_boundary: null

@@ -1,0 +1,6 @@
+unit: frontend-account
+bindings:
+  - framework: React Router
+    binding: "protected account route"
+    must_appear_in_target: true
+runtime_config: []

@@ -1,0 +1,6 @@
+unit: frontend-auth
+commit: false
+candidate_splits:
+  - name: "password-recovery"
+    drivers: ["separate token lifecycle and form flow"]
+    rationale: "Recovery has distinct success/error contracts."

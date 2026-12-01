@@ -1,0 +1,26 @@
+contracts:
+  - source_loc: "server/src/routes/product.routes.js:4"
+    protocol: rest
+    stability: frozen
+    target_contract: "GET /api/products returns {items,pagination}; GET /api/products/:slug returns mapped product fields including price, originalPrice, rating, images, sizes, availability."
+    semantic_divergence: "Backend stores priceCents; API maps to whole INR values."
+  - source_loc: "server/src/routes/auth.routes.js:1"
+    protocol: rest
+    stability: frozen
+    target_contract: "Auth endpoints use HTTP-only weiro_access and weiro_refresh cookies and return public user data; failed auth returns 401."
+    semantic_divergence: "Refresh cookie path is /api/auth while access cookie path is /."
+  - source_loc: "server/src/routes/cart.routes.js:4"
+    protocol: rest
+    stability: frozen
+    target_contract: "Cart responses expose serialized item prices/totals and support guest cookie or authenticated user identity."
+    semantic_divergence: "Guest fallback can return empty data without persistence when DATABASE_URL is absent."
+  - source_loc: "server/src/routes/payment.routes.js:1"
+    protocol: rest
+    stability: frozen
+    target_contract: "Payment verification requires internal order ID, Razorpay order ID, payment ID, and server-verified HMAC signature; webhook accepts raw JSON bytes and verifies its signature."
+    semantic_divergence: "Razorpay amount is integer paise while client display is INR rupees."
+  - source_loc: "server/src/controllers/health.controller.js:1"
+    protocol: rest
+    stability: frozen
+    target_contract: "GET /api/health returns a successful service status without requiring a database query."
+    semantic_divergence: null

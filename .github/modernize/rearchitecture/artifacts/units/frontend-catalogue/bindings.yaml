@@ -1,0 +1,11 @@
+unit: frontend-catalogue
+bindings:
+  - framework: React Router
+    binding: "route params drive category/collection/curated filters"
+    must_appear_in_target: true
+  - framework: browser API
+    binding: "fetch credentials include cookies"
+    must_appear_in_target: true
+runtime_config:
+  - key: "VITE_API_URL"
+    must_appear_in_target: true
