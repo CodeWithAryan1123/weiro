@@ -1,0 +1,12 @@
+.card { min-width: 0; }.imageWrap { position: relative; overflow: hidden; background: var(--surface-soft); aspect-ratio: .88; }.imageWrap img { display: block; width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; transition: transform .45s; }.imageWrap:hover img { transform: scale(1.05); }.tag { position: absolute; top: 12px; left: 12px; background: var(--ivory); padding: 7px 9px; font-size: 9px; letter-spacing: .1em; text-transform: uppercase; }.wishlist { border: 0; background: var(--ivory); border-radius: 50%; width: 34px; height: 34px; position: absolute; top: 10px; right: 10px; display: grid; place-items: center; cursor: pointer; }.wishlist:disabled { cursor: wait; opacity: .6; }.wishlist.active { color: #966a61; }.quickAdd { position: absolute; bottom: 12px; left: 12px; right: 12px; padding: 13px; border: 0; color: white; background: var(--ink); display: flex; justify-content: center; align-items: center; gap: 8px; cursor: pointer; text-transform: uppercase; letter-spacing: .11em; font-size: 9px; opacity: 0; transform: translateY(8px); transition: .25s; }.imageWrap:hover .quickAdd { opacity: 1; transform: translateY(0); }.info { padding: 14px 0 25px; }.info a { color: var(--ink); text-decoration: none; }.info h3 { font: 18px var(--font-display); font-weight: 400; margin: 0 0 8px; }.price { display: flex; align-items: center; gap: 8px; font-size: 12px; }.price del { color: var(--muted); }.price span { color: #99695c; font-size: 10px; }.meta { display: flex; gap: 10px; align-items: center; color: var(--muted); font-size: 10px; margin-top: 12px; flex-wrap: wrap; }.stars { color: #a17a52; }.lowStock { color: #9a5d50; }.saveError { color: #9a5d50; font-size: 11px; margin: -12px 0 16px; }
+
+@media (hover: none) { .quickAdd { opacity: 1; transform: none; } }
+
+.imageWrap { background: var(--surface-soft); aspect-ratio: var(--catalogue-photo-ratio, .88); }
+.imageWrap img { mix-blend-mode: normal; }
+.wishlist { width: 44px; height: 44px; }
+.quickAdd { background: var(--accent); min-height: 44px; padding: 8px; font-size: 12px; letter-spacing: .02em; text-transform: none; }
+.imageWrap:focus-within .quickAdd { opacity: 1; transform: none; }
+.wishlist:focus-visible, .quickAdd:focus-visible { outline-offset: -3px; outline: 2px solid var(--focus); box-shadow: 0 0 0 2px var(--surface); }
+.info a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.price { font-size: 14px; }
