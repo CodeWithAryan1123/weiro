@@ -3,12 +3,13 @@ import * as authApi from '../services/authApi';
 import { sessionChanged } from '../services/httpClient';
 
 const AuthContext = createContext(null);
-const pending = { user: null, loading: true, sessionError: null, expired: false };
+const pending = { user: null, loading: true, sessionError: null, expired: false, retryAt: 0 };
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(pending);
   const [attempt, setAttempt] = useState(0);
   const version = useRef(0);
+  const tryAgainAt = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -20,6 +21,11 @@ export function AuthProvider({ children }) {
       .then(user => settle({ user }))
       .catch(error => {
         if (error.status === 401) settle({ expired: error.session !== 'guest' });
+        else if (error.status === 429) {
+          const seconds = Math.max(1, error.retryAfter || 60);
+          tryAgainAt.current = Date.now() + seconds * 1000;
+          settle({ sessionError: 'Too many session checks. Please wait before trying again.', retryAt: tryAgainAt.current });
+        }
         else settle({ sessionError: 'Unable to check your session. Check your connection and try again.' });
       });
     return () => { active = false; };
@@ -42,7 +48,11 @@ export function AuthProvider({ children }) {
     };
     return {
       ...session,
-      retrySession: () => { setSession(pending); setAttempt(previous => previous + 1); },
+      retrySession: () => {
+        if (Date.now() < tryAgainAt.current) return;
+        setSession(pending);
+        setAttempt(previous => previous + 1);
+      },
       signIn: async data => setIdentity((await authApi.login(data)).user),
       signInGoogle: async credential => setIdentity((await authApi.googleLogin(credential)).user),
       signUp: async data => setIdentity((await authApi.register(data)).user),

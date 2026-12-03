@@ -34,6 +34,26 @@ function ShippingDetails({ address }) {
   return <p>{address.firstName} {address.lastName}<br />{[address.line1, address.line2, address.city, address.state, address.postalCode, address.country].filter(Boolean).join(', ')}</p>;
 }
 
+function ShipmentDetails({ shipment }) {
+  const [feedback, setFeedback] = useState('');
+  const copyTrackingNumber = async () => {
+    try {
+      await navigator.clipboard.writeText(shipment.trackingCode);
+      setFeedback('Tracking number copied.');
+    } catch {
+      setFeedback('Select and copy the tracking number above.');
+    }
+  };
+  return <div>
+    <h3>Shipment</h3>
+    <p>{[statusLabel(shipment.status), shipment.carrier].filter(Boolean).join(' · ')}
+      {shipment.trackingCode && <><br />Tracking number {shipment.trackingCode}</>}
+    </p>
+    {shipment.trackingCode && <button type="button" className={styles.secondary} onClick={copyTrackingNumber}>Copy tracking number</button>}
+    {feedback && <p role="status">{feedback}</p>}
+  </div>;
+}
+
 export default function Account() {
   useDocumentMeta('My Account | WEIRO Silver Jewellery', 'Manage your WEIRO orders, wishlist, saved addresses, and profile.');
   const { user, saveProfile, signOut } = useAuth();
@@ -249,7 +269,7 @@ export default function Account() {
                   <div className={styles.orderFacts}>
                     {order.shippingSnapshot && <div><h3>Shipping address</h3><ShippingDetails address={order.shippingSnapshot} /></div>}
                     {order.payment && <div><h3>Payment</h3><p>{statusLabel(order.payment.status)}{order.payment.gatewayPaymentId && <><br />Reference {order.payment.gatewayPaymentId}</>}</p></div>}
-                    {order.shipment && <div><h3>Shipment</h3><p>{[statusLabel(order.shipment.status), order.shipment.carrier].filter(Boolean).join(' · ')}{order.shipment.trackingCode && <><br />Tracking number {order.shipment.trackingCode}</>}</p></div>}
+                    {order.shipment && <ShipmentDetails shipment={order.shipment} />}
                   </div>
                   {order.items?.length > 0 && <div className={styles.orderItems}><h3>Items</h3>
                     {order.items.map(item => {
@@ -282,6 +302,7 @@ export default function Account() {
               </div>}
             </article>;
           }) : <EmptyState icon={Package} title="No orders yet"><p>After checkout, you can track delivery and manage returns here.</p><Link className={styles.primary} to="/shop">Browse jewellery</Link></EmptyState>}
+          {orders.length > 0 && <p><Link to="/care#contact">Get help with an order</Link></p>}
         </>}
 
         {tab === 'wishlist' && !blocked && (wishlist.length ? <div className={styles.wishlistGrid}>

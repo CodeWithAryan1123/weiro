@@ -126,8 +126,11 @@ await withBrowser(async (path, req, json) => {
   assert.equal(await run("document.querySelector('input[name=checkoutAddress]').checked"), true);
   await press('Continue');
   await visible('Choose shipping');
+  assert.equal(await run('document.activeElement.textContent'), 'Choose shipping');
+  assert.equal(await run(`document.querySelector('[aria-current="step"]').textContent`), '2 Shipping');
   await press('Continue');
   await visible('Review & pay');
+  assert.equal(await run('document.activeElement.textContent'), 'Review & pay');
   await click('label[for="checkout-coupon"]');
   assert.equal(await run('document.activeElement.id'), 'checkout-coupon');
   await run(`const coupon=document.activeElement; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(coupon,'UNKNOWN'); coupon.dispatchEvent(new Event('input',{bubbles:true}));`);

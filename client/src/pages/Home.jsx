@@ -1,3 +1,4 @@
+import { catalogueImage } from '../utils/catalogueImage';
 import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -28,12 +29,21 @@ export default function Home() {
   useEffect(() => {
     let active = true;
     setLoadError(false);
-    Promise.all([getStorefront(), getProducts({ bestSellers: 'true', limit: 4 })])
-      .then(([merchandising, { items }]) => { if (active) setStorefront({ ...merchandising, products: items }); })
-      .catch(() => { if (active) setLoadError(true); });
+    const highlights = getProducts({ bestSellers: 'true', limit: 4 }).then(async best => ({
+      showBest: best.items.length > 0,
+      products: best.items.length ? best.items : (await getProducts({ featured: 'true', limit: 4 })).items,
+    }));
+    // Render the banner and categories without waiting for the fallback product list.
+    const merge = data => {
+      if (active) setStorefront(previous => ({ ...previous, ...data }));
+    };
+    const fail = () => { if (active) setLoadError(true); };
+    getStorefront().then(merge, fail);
+    highlights.then(merge, fail);
     return () => { active = false; };
   }, [attempt]);
   const { banner, categories = [], products = [] } = storefront || {};
+  const categoriesPending = !storefront?.categories && !loadError;
   const bannerPath = banner?.href;
   const shopPath = bannerPath?.startsWith('/') && !bannerPath.startsWith('//') && !bannerPath.includes('\\') ? bannerPath : '/shop';
   const [subscribed, setSubscribed] = useState(false);
@@ -69,11 +79,11 @@ export default function Home() {
     <main className={styles.home}>
       <section className={styles.hero} aria-labelledby="home-title">
         <div className={styles.heroContent}>
-          <h1 id="home-title">{banner?.title || 'WEIRO silver jewellery'}</h1>
-          <p>{banner?.subtitle || 'Sterling silver rings, earrings and necklaces made to wear every day.'}</p>
+          <h1 id="home-title">{banner?.title || 'Silver, worn your way'}</h1>
+          <p>{banner?.subtitle || 'Layer a fine chain, stack your favourite rings or wear a single piece of sterling silver close to your heart.'}</p>
           <div className={styles.heroActions}>
             <Link className={styles.primary} to={shopPath}>Shop jewellery <ArrowRight size={18} aria-hidden="true" /></Link>
-            {categories.length > 0 && <a className={styles.textLink} href="#shop">Browse categories <ArrowDown size={16} aria-hidden="true" /></a>}
+            {(categoriesPending || categories.length > 0) && <a className={styles.textLink} href="#shop">Browse categories <ArrowDown size={16} aria-hidden="true" /></a>}
           </div>
         </div>
         <img className={styles.heroImage}
@@ -86,24 +96,29 @@ export default function Home() {
       <nav className={styles.edits} aria-label="Shop collections">
         <Link to="/collections/the-form">Everyday Silver <ArrowRight size={15} aria-hidden="true" /></Link>
         <Link to="/new-arrivals">New arrivals <ArrowRight size={15} aria-hidden="true" /></Link>
+        <Link to="/featured">Featured <ArrowRight size={15} aria-hidden="true" /></Link>
+        <Link to="/collections/gifts">Gifts <ArrowRight size={15} aria-hidden="true" /></Link>
+        <Link to="/shop?sort=Trending+%2830+days%29">Trending <ArrowRight size={15} aria-hidden="true" /></Link>
         <Link to="/best-sellers">Best sellers <ArrowRight size={15} aria-hidden="true" /></Link>
       </nav>
 
       {loadError ? <div className={styles.catalogueStatus} role="alert">Unable to load the catalogue. <button type="button" onClick={() => setAttempt(n => n + 1)}>Try again</button></div>
-        : !storefront && <p className={styles.catalogueStatus} role="status">Loading catalogue…</p>}
+        : null}
 
-      {categories.length > 0 && <section className={styles.categorySection} id="shop">
+      {(categoriesPending || categories.length > 0) && <section className={styles.categorySection} id="shop" aria-busy={categoriesPending}>
         <SectionHeading title="Shop by category" href="/shop" linkText="View all jewellery" />
         <div className={styles.categoryGrid}>
+          {categoriesPending && Array.from({ length: 5 }, (_, index) => <div key={index} aria-hidden="true" className={styles.categoryCard} />)}
           {categories.map(category => <Link to={'/category/' + encodeURIComponent(category.slug)} className={styles.categoryCard} key={category.slug}>
-            {category.image && <img src={category.image} alt="" loading="lazy" decoding="async" />}
+            {category.image && <img {...catalogueImage(category.image, '(max-width: 600px) 45vw, (max-width: 1000px) 30vw, 19vw')} width="360" height="360" alt="" loading="lazy" decoding="async" />}
             <span>{category.name}</span><ArrowRight size={16} aria-hidden="true" />
           </Link>)}
         </div>
       </section>}
 
       {products.length > 0 && <section className={styles.productSection}>
-        <SectionHeading title="Best sellers" href="/best-sellers" linkText="View all best sellers" />
+        <SectionHeading title={storefront.showBest ? 'Best sellers' : 'Featured jewellery'}
+          href={storefront.showBest ? '/best-sellers' : '/featured'} linkText="View all" />
         <div className={styles.productGrid}>
           {products.map(product => <CatalogueCard key={product.id} product={product} onAdd={addToBag} />)}
         </div>

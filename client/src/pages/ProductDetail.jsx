@@ -183,7 +183,7 @@ function ProductPage({ id }) {
       <section className={styles.gallery} aria-label="Product photos">
         <div className={styles.mainImage}>
           {product.images.length > 0 ? <>
-            <img className={zoom ? styles.zoomed : undefined} src={product.images[selectedImage]} alt={product.name} />
+            <img fetchPriority="high" className={zoom ? styles.zoomed : undefined} src={product.images[selectedImage]} alt={product.name} />
             <button type="button" onClick={() => setZoom(!zoom)} aria-label="Toggle image zoom" aria-pressed={zoom}>
               {zoom ? <ZoomOut size={18} aria-hidden="true" /> : <ZoomIn size={18} aria-hidden="true" />}
             </button>
@@ -192,7 +192,7 @@ function ProductPage({ id }) {
         {product.images.length > 1 && <div className={styles.thumbs}>
           {product.images.map((image, index) => <button type="button" aria-pressed={selectedImage === index}
             onClick={() => { setSelectedImage(index); setZoom(false); }} key={image}>
-            <img src={image} alt={product.name + ' view ' + (index + 1)} />
+            <img loading="lazy" decoding="async" src={image} alt={product.name + ' view ' + (index + 1)} />
           </button>)}
         </div>}
       </section>
@@ -212,6 +212,8 @@ function ProductPage({ id }) {
 
         <div className={styles.purchasePanel}>
           <p className={styles.stock} data-available={available > 0}><span aria-hidden="true" />{available > 0 ? 'In stock' : 'Out of stock'}</p>
+          {product.id?.startsWith('weiro-studio-') && <p className={styles.purchaseNote}>Sample design · AI-generated image and illustrative stock.</p>}
+          {product.fitNotes && <p className={styles.purchaseNote}><strong>Measurements and fit</strong><br />{product.fitNotes}</p>}
           {showOptions && <fieldset className={styles.option}>
             <legend>{hasSizes ? 'Size' : 'Options'}</legend>
             <div className={styles.options}>
@@ -239,6 +241,7 @@ function ProductPage({ id }) {
           </div>
           {cartMessage && <p className={styles.cartMessage} role="status">{cartMessage}. <Link to="/cart">View bag</Link></p>}
           {cartError && <p className={styles.cartError} role="alert">{cartError}</p>}
+          <p className={styles.purchaseNote}>Delivery options at checkout · <Link to="/care#returns">Returns information</Link></p>
         </div>
 
         <div className={styles.information}>

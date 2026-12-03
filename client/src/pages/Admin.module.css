@@ -13,3 +13,45 @@
 .pagination button{background:white;border:1px solid #dcd9d1;padding:6px 12px;cursor:pointer;font-size:11px;color:#292925}
 .pagination button:disabled{opacity:.4;cursor:not-allowed}
 .auditValue { max-width: 34rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.reportRange { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+.reportRange select { min-height: 40px; }
+.orderList, .editorList { display: grid; gap: 12px; padding: clamp(10px, 2vw, 20px); }
+.orderCard, .editor { min-width: 0; background: var(--surface); border: 1px solid var(--line); }
+.orderCard summary { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 10px; align-items: center; list-style: none; padding: 12px; cursor: pointer; }
+.orderCard summary::-webkit-details-marker { display: none; }
+.orderCard summary small { display: block; margin-top: 4px; overflow-wrap: anywhere; color: var(--muted); }
+.orderLabel, .actionRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.orderLabel { font-size: 13px; }
+.orderCard[open] .orderLabel svg { transform: rotate(180deg); }
+.orderStatus { width: fit-content; background: var(--silver); padding: 5px 9px; text-transform: capitalize; font-size: 12px; }
+.orderBody { padding: 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.orderBlock { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.orderBlock h3, .editor h3 { font: 400 20px var(--font-display); margin: 0 0 8px; }
+.orderBlock label, .editor label { display: grid; gap: 6px; min-width: 0; }
+.orderBlock input, .editor input, .editor select { min-width: 0; width: 100%; min-height: 42px; padding: 8px; border: 1px solid var(--silver-line); background: var(--surface); color: var(--ink); }
+.editor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px; align-items: end; }
+.editor h3, .editor p, .editor .actionRow { grid-column: 1 / -1; }
+@media(max-width: 650px) {
+  .orderCard summary { grid-template-columns: minmax(0, 1fr) auto; }
+  .orderLabel { justify-self: end; }
+  .editor { grid-template-columns: minmax(0, 1fr); }
+}
+
+.content, .twoCol > *, .toolbar label, .formGrid fieldset { min-width: 0; }
+.toolbar { flex-wrap: wrap; align-items: end; }
+.toolbar label:not(.search) { display: grid; gap: 4px; }
+.toolbar select, .toolbar input[type="date"], .toolbar input[type="search"] { min-height: 40px; max-width: 100%; }
+.content :focus-visible, .modalCard :focus-visible { outline: 2px solid #4f6657; outline-offset: 2px; }
+.formGrid fieldset label, .editor .checkField { display: flex; align-items: center; gap: 8px; }
+.formGrid input[type="checkbox"], .editor input[type="checkbox"] { width: auto; min-height: auto; margin: 0; }
+.panel > .toolbar, .panel > .editor, .panel > .actionRow, .panel > ul, .panel > article, .panel > button, .panel > a { margin: 12px; }
+.content > a { display: inline-block; margin-top: 12px; }
+.loadingState { display: grid; gap: 12px; padding: 20px; border: 1px solid var(--line); background: var(--surface); }
+.loadingState i { height: 14px; background: #ece7dc; }
+.loadingState i:last-child { width: 65%; }
+@media (max-width: 560px) {
+  .formGrid { grid-template-columns: minmax(0, 1fr); }
+  .checkboxRow { flex-wrap: wrap; }
+  .content .empty { padding: 28px 16px; }
+}

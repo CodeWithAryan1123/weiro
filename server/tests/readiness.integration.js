@@ -22,6 +22,14 @@ it('serves liveness independently of migrated PostgreSQL readiness', async () =>
     assert.equal((await fetch(api + '/wishlist')).status, 401);
     assert.equal((await fetch(api + '/unknown-fixture')).status, 404);
     assert.equal((await fetch(api + '/health', { headers: { Origin: 'https://untrusted.invalid' } })).status, 403);
+    const { env } = await import('../src/config/env.js');
+    const refresh = () => fetch(api + '/auth/refresh', { method: 'POST', headers: { Origin: env.clientOrigin } });
+    for (let attempt = 0; attempt < 125; attempt++) {
+      const response = await refresh();
+      assert.equal(response.status, 401);
+      assert.equal((await response.json()).session, 'guest');
+    }
+    assert.equal((await fetch(api + '/cart')).status, 200);
     assert.equal((await probe('/ready')).status, 200);
     await prisma.$executeRaw`INSERT INTO "_prisma_migrations" (id, checksum, migration_name)
       VALUES (${marker}, ${'0'.repeat(64)}, 'unfinished_readiness_fixture')`;

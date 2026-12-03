@@ -69,6 +69,8 @@
 .wishlistControl p { margin: 5px 0 0; font-size: 13px; }
 .cartMessage, .cartError { margin: 10px 0 0; font-size: 14px; color: var(--accent); }
 .cartError { color: var(--danger); }
+.purchaseNote { margin: 12px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; white-space: pre-line; }
+.purchaseNote a { color: var(--accent); text-underline-offset: 3px; }
 .information { margin-top: 18px; }
 .information details { border-bottom: 1px solid var(--line); padding: 8px 0; font-size: 14px; }
 .information summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 44px; list-style: none; cursor: pointer; }

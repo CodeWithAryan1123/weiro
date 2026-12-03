@@ -11,7 +11,7 @@ it('rolls back catalog and marketing writes when audit insertion fails and expos
   const productPath = '/admin/products/' + original.id;
   const bannerPath = '/admin/banners/' + banner.id;
   const { categoryId, slug, description, material, style } = original;
-  const edit = { name: 'Edited ring', price: 25, categoryId, slug, description, material, style };
+  const edit = { name: 'Edited ring', price: 25, categoryId, slug, description, material, style, fitNotes: 'Band width: 4 mm.', images: ['/ring-front.svg', '/ring-side.svg'] };
   const create = { ...edit, slug: id, images: ['/fixture.svg'], variants: [{ name: 'One', sku: id, quantity: 4 }] };
   const coupon = { code: id.toUpperCase(), discountType: 'FIXED', discountValue: 10 };
   const newBanner = { title: id, imageUrl: '/new.svg' };
@@ -35,6 +35,7 @@ it('rolls back catalog and marketing writes when audit insertion fails and expos
   }
   assert.equal(await prisma.product.count({ where: { slug: id } }), 0);
   assert.equal(await prisma.productVariant.count({ where: { sku: id } }), 0);
+  assert.equal(await prisma.productImage.count({ where: { productId: original.id } }), 0);
   const unchanged = await prisma.product.findUniqueOrThrow({ where: { id: original.id } });
   assert.deepEqual([unchanged.name, unchanged.priceCents, unchanged.isActive], [original.name, original.priceCents, true]);
   assert.equal(await prisma.coupon.count({ where: { code: coupon.code } }), 0);
@@ -43,6 +44,9 @@ it('rolls back catalog and marketing writes when audit insertion fails and expos
   assert.equal(await prisma.adminAuditLog.count({ where: { adminId: admin.user.id } }), 0);
 
   for (const args of changes) await call(...args);
+  const saved = await prisma.product.findUniqueOrThrow({ where: { id: original.id }, include: { images: { orderBy: { sortOrder: 'asc' } } } });
+  assert.equal(saved.fitNotes, edit.fitNotes);
+  assert.deepEqual(saved.images.map(image => image.url), edit.images);
   const page = await call('/admin/audit?' + new URLSearchParams({ search: admin.user.email, limit: 2, page: 2 }), 'GET', undefined, 200);
   assert.equal(page.pagination.total, 6);
   assert.equal(page.items.length, 2);

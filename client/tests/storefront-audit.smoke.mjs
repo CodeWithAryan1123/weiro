@@ -4,9 +4,12 @@ import { withBrowser } from './browser-fixture.mjs';
 let finish;
 let submissions = 0;
 const product = { id: 'ring', slug: 'ring', name: 'Silver ring', category: 'Rings', images: [], variants: [], price: 25 };
+const categories = ['Rings', 'Earrings', 'Bracelets', 'Pendants'].map(name => ({
+  name, slug: name.toLowerCase(), image: '/' + name.toLowerCase() + '.svg',
+}));
 await withBrowser((path, _req, json) => {
   if (path === '/api/account/me') return json({ id: 'buyer', firstName: 'Asha', lastName: 'Test' });
-  if (path === '/api/storefront') return json({ categories: [{ slug: 'rings', name: 'Rings', image: '/fixture.svg' }], banner: null });
+  if (path === '/api/storefront') return json({ categories, banner: null });
   if (path === '/api/newsletter') {
     submissions++;
     finish = () => json({ message: 'Subscribed' });
@@ -22,7 +25,7 @@ await withBrowser((path, _req, json) => {
   const overflow = [];
   for (const width of widths) {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
-    for (const [route, label] of [['/', 'WEIRO silver jewellery'], ['/shop', 'All jewellery'], ['/collections/the-form', 'Everyday Silver'], ['/product/ring', 'Product specifications'],
+    for (const [route, label] of [['/', 'Silver, worn your way'], ['/shop', 'All jewellery'], ['/collections/the-form', 'Everyday Silver'], ['/product/ring', 'Product specifications'],
       ['/account?tab=unknown', 'Account overview'], ['/login', 'Welcome back'], ['/register', 'Create account'], ['/cart', 'Your bag'], ['/care', 'Client care']]) {
       await open(route);
       await until(() => run('document.body.textContent.toLowerCase().includes(' + JSON.stringify(label.toLowerCase()) + ')'), 'Missing ' + route + ' ' + label);
@@ -47,17 +50,43 @@ await withBrowser((path, _req, json) => {
     }
   }
   assert.deepEqual(overflow, []);
+  await open('/shop?availability=In+stock&sort=Newest');
+  await until(() => run(`!!document.querySelector('button[aria-label="Remove Availability filter"]')`), 'Active filter missing');
+  await click('button[aria-label="Remove Availability filter"]');
+  await until(() => run("location.search === '?sort=Newest'"), 'Clearing a filter changed the selected sort');
+  await click('header button[aria-label="Search"]');
+  await visible('Suggested searches');
+  assert.equal(await run("document.activeElement.getAttribute('aria-label')"), 'Search products');
+  await click('dialog button:nth-of-type(2)');
+  await until(() => run("document.querySelector('dialog [role=status]')?.textContent === 'Showing 1 match'"), 'Search result count missing');
+  await click('dialog button[aria-label="Close search"]');
+  await until(() => run("!document.querySelector('dialog')"), 'Search did not close');
+  assert.equal(await run("document.activeElement.getAttribute('aria-label')"), 'Search');
   await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 800, deviceScaleFactor: 1, mobile: false });
   await open('/');
-  await visible('WEIRO silver jewellery');
+  await visible('Silver, worn your way');
   await visible('Shop by category');
   assert.equal(await run(`document.querySelector('main a[href="/shop"]').textContent.trim()`), 'Shop jewellery');
   await click('main a[href="#shop"]');
   await until(() => run("location.hash === '#shop'"), 'Category shortcut did not stay on the homepage');
   await click('#shop a[href="/category/rings"]');
   await until(() => run("location.pathname === '/category/rings'"), 'Category card did not open the catalogue');
+  for (const { slug, name, image } of categories) {
+    await open('/category/' + slug + '?availability=In+stock');
+    await until(() => run(`(() => {
+      const heading = document.querySelector('#catalogue-title');
+      const banner = heading?.closest('section').querySelector('img');
+      return heading?.textContent === ${JSON.stringify(name)} &&
+        banner?.getAttribute('src') === ${JSON.stringify(image)} &&
+        banner.complete && banner.naturalWidth > 0 &&
+        document.title.startsWith(${JSON.stringify(name + ' |')});
+    })()`), 'Incorrect category presentation for ' + slug);
+  }
+  await open('/category/anklets');
+  await until(() => run("document.querySelector('#catalogue-title')?.textContent === 'Anklets' && document.body.innerText.includes('1 piece')"), 'Missing heading for category without an image');
+  assert.equal(await run("!!document.querySelector('#catalogue-title').closest('section').querySelector('img')"), false);
   await open('/');
-  await visible('WEIRO silver jewellery');
+  await visible('Silver, worn your way');
   await click('button[aria-label="Open navigation"]');
   await until(() => run("!!document.querySelector('dialog[open]')"), 'Drawer did not open');
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });

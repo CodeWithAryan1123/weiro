@@ -15,7 +15,7 @@ async function readResponse(response) {
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     throw Object.assign(new Error(body?.error || 'Request failed (' + response.status + ')'), {
-      status: response.status, session: body?.session,
+      status: response.status, session: body?.session, retryAfter: Number(response.headers.get('Retry-After')),
     });
   }
   return body;
@@ -34,7 +34,7 @@ export async function request(path, { refresh = true, reportSession = true, ...o
   const config = {
     ...options,
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...options.headers },
+    headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
   };
   let response = await fetch(url, config);
   if (response.status !== 401 || !refresh || version !== sessionVersion) return readResponse(response);

@@ -37,6 +37,7 @@ model User {
   recentlyViewed            RecentlyViewed[]
   availabilityNotifications AvailabilityNotification[]
   notificationLogs          NotificationLog[]
+  adminReadAt DateTime?
   adminAuditLogs            AdminAuditLog[]
   requestedRefunds          PaymentRefund[]
 }
@@ -98,6 +99,7 @@ model Product {
   style                     String
   silverPurity              String                     @default("925 Sterling Silver")
   weightGrams               Decimal?                   @db.Decimal(8, 2)
+  fitNotes                  String?
   priceCents                Int
   compareAtCents            Int?
   isFeatured                Boolean                    @default(false)
@@ -314,6 +316,7 @@ model Payment {
   paymentAttempts   PaymentAttempt[]
   refunds           PaymentRefund[]
 
+  @@index([createdAt(sort: Desc), id])
   @@index([status, createdAt])
 }
 
@@ -456,7 +459,7 @@ model NotificationLog {
 
 model AdminAuditLog {
   id            String   @id @default(uuid())
-  adminId       String
+  adminId       String?
   action        String
   entityType    String
   entityId      String?
@@ -464,8 +467,9 @@ model AdminAuditLog {
   newValue      String?
   ipAddress     String?
   createdAt     DateTime @default(now())
-  admin         User     @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  admin         User?    @relation(fields: [adminId], references: [id], onDelete: Restrict)
 
+  @@index([createdAt(sort: Desc), id])
   @@index([adminId, createdAt])
   @@index([entityType, entityId, createdAt])
 }
@@ -624,4 +628,10 @@ enum UserRole {
 enum AuthTokenType {
   EMAIL_VERIFICATION
   PASSWORD_RESET
+}
+
+model StoreImage {
+  id String @id
+  content Bytes
+  createdAt DateTime @default(now())
 }

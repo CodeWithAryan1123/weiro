@@ -1,9 +1,18 @@
 import { API_URL } from './api';
 import { request } from './httpClient';
 
-export function getProducts(params = {}) {
+// Share only simultaneous public reads. A later navigation always sees fresh stock.
+const pending = new Map();
+function publicRead(path) {
+  if (!pending.has(path)) pending.set(path, request(path).finally(() => pending.delete(path)));
+  return pending.get(path);
+}
+
+export function getProducts(params = {}, signal) {
   const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value));
-  return request(`/products?${query.toString()}`);
+  query.set('view', 'card');
+  const path = '/products?' + query;
+  return signal ? request(path, { signal }) : publicRead(path);
 }
 
 export function getProduct(slug) {
@@ -18,5 +27,5 @@ export function getProductReviews(slug) {
   });
 }
 
-export const getStorefront = () => request('/storefront');
+export const getStorefront = () => publicRead('/storefront');
 export const getRecommendations = slug => request('/products/' + encodeURIComponent(slug) + '/recommendations');

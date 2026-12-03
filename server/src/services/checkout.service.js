@@ -1,4 +1,4 @@
-import { requireSellableItems } from './catalog-availability.service.js';
+import { lockSellableVariants, requireSellableItems } from './catalog-availability.service.js';
 import crypto from 'node:crypto';
 import { prisma } from '../utils/prisma.js';
 import { calculateShippingCents, getShippingOptions } from '../config/shipping.js';
@@ -148,13 +148,17 @@ async function priceCoupon(transaction, couponCode, subtotalCents, reserve) {
     where: {
       id: coupon.id,
       isActive: true,
-      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      expiresAt: coupon.expiresAt,
+      discountType: coupon.discountType,
+      discountValue: coupon.discountValue,
+      minimumCents: coupon.minimumCents,
+      maxUses: coupon.maxUses,
       ...(coupon.maxUses === null ? {} : { uses: { lt: coupon.maxUses } }),
     },
     data: { uses: { increment: 1 } },
   });
   if (usageUpdate.count !== 1) {
-    const error = new Error('Coupon usage limit has been reached');
+    const error = new Error('The coupon changed or ran out. Review the latest checkout total.');
     error.statusCode = 409;
     throw error;
   }
@@ -181,10 +185,13 @@ function mapOrderItems(items, variants) {
 
 async function priceCart(transaction, userId, { couponCode, shippingMethod }, reserve) {
   if (couponCode != null && typeof couponCode !== 'string') throw Object.assign(new Error('Invalid coupon code'), { statusCode: 400 });
-  const cart = await transaction.cart.findFirst({ where: { userId, status: 'ACTIVE' }, include: { items: { orderBy: { id: 'asc' }, include: { variant: { include: { product: true, inventory: true } } } } } });
+  const cart = await transaction.cart.findFirst({ where: { userId, status: 'ACTIVE' }, include: { items: { orderBy: { id: 'asc' } } } });
   if (!cart || !cart.items.length) { const error = new Error('Your cart is empty'); error.statusCode = 400; throw error; }
   await requireSellableItems(transaction, cart.items);
-  const { orderItems, subtotalCents } = mapOrderItems(cart.items, cart.items.map((item) => item.variant));
+  const variants = await transaction.productVariant.findMany({
+    where: { id: { in: cart.items.map(item => item.variantId) } }, include: { product: true, inventory: true },
+  });
+  const { orderItems, subtotalCents } = mapOrderItems(cart.items, variants);
   const coupon = await priceCoupon(transaction, couponCode, subtotalCents, reserve);
   const method = shippingMethod ?? cart.shippingMethod;
   const items = orderItems.map((item) => ({ ...item, lineTotalCents: item.unitPriceCents * item.quantity }));
@@ -220,10 +227,10 @@ export async function checkoutCart(userId, { addressId, paymentMethod = 'pending
 export async function createOrderFromItems(userId, { addressId, items, couponCode, shippingMethod = 'STANDARD', paymentMethod = 'pending' }, idempotencyKey) {
   return withIdempotency(userId, idempotencyKey, { addressId, items, couponCode: couponCode?.toUpperCase() || null, shippingMethod, paymentMethod }, async (transaction, normalizedKey, requestHash) => {
     const address = await shippingAddress(transaction, userId, addressId);
-    const variants = await transaction.productVariant.findMany({ where: { id: { in: items.map((item) => item.variantId) }, isActive: true }, include: { product: true, inventory: true } });
-    if (variants.length !== items.length) { const error = new Error('One or more variants are unavailable'); error.statusCode = 409; throw error; }
+    const activeVariants = await lockSellableVariants(transaction, items.map(item => item.variantId));
+    if (activeVariants.size !== items.length) { const error = new Error('One or more variants are unavailable'); error.statusCode = 409; throw error; }
+    const variants = await transaction.productVariant.findMany({ where: { id: { in: [...activeVariants.keys()] } }, include: { product: true, inventory: true } });
     const { orderItems, subtotalCents } = mapOrderItems(items, variants);
-    await requireSellableItems(transaction, orderItems);
     const couponHold = await priceCoupon(transaction, couponCode, subtotalCents, true);
     return createOrderRecord(transaction, { userId, addressId: address.id, orderItems, subtotalCents, ...couponHold, shippingMethod, paymentMethod, idempotencyKey: normalizedKey, idempotencyHash: requestHash });
   });

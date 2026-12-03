@@ -1,6 +1,6 @@
 export const sortOptions = {
   Featured: 'featured', Newest: 'newest', 'Price low to high': 'price-asc', 'Price high to low': 'price-desc',
-  'Best selling': 'best-selling', 'Top rated': 'top-rated',
+  'Trending (30 days)': 'trending', 'Best selling': 'best-selling', 'Top rated': 'top-rated',
 };
 
 export function catalogPage(params) {
@@ -27,7 +27,7 @@ export function shopQuery({ pathname, category, collection, params }) {
   else if (pathname === '/best-sellers') query.bestSellers = 'true';
   const categoryName = category || params.get('category');
   if (categoryName) query.category = categoryName.toLowerCase();
-  for (const key of ['material', 'style']) if (params.get(key)) query[key] = params.get(key);
+  for (const key of ['material', 'colour', 'style']) if (params.get(key)) query[key] = params.get(key);
   if (params.get('price') === 'Under ₹2,500') query.maxPrice = '2499.99';
   if (params.get('price') === '₹2,500 and over') query.minPrice = '2500';
   if (params.get('availability') === 'Low stock') query.availability = 'low-stock';

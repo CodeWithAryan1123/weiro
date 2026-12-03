@@ -30,6 +30,9 @@ await withBrowser((path, _request, json) => {
     id: 'unpaid', orderNumber: 'WEIRO-100', status: 'PENDING', totalCents: 2000, createdAt: '2026-01-01',
     paymentExpiresAt: new Date(Date.now() + 60000).toISOString(), inventoryStatus: 'RESERVED',
     payment: { status: 'PENDING' }, items: [{ id: 'item', productName: 'Silver ring', quantity: 2, unitPriceCents: 1000 }],
+  }, {
+    id: 'shipped', orderNumber: 'WEIRO-101', status: 'SHIPPED', totalCents: 2000, createdAt: '2026-01-02',
+    shipment: { status: 'SHIPPED', carrier: 'Fixture carrier', trackingCode: 'TEST-123' }, items: [],
   }]);
   if (path === '/api/wishlist') return json({ items: [{ id: 'saved', product }] });
   if (path === '/api/addresses' || path === '/api/products/ring/reviews' || path === '/api/recently-viewed') return json([]);
@@ -76,6 +79,12 @@ await withBrowser((path, _request, json) => {
   assert.equal(await run(`document.querySelector('a[href="/checkout?order=unpaid"]').textContent`), 'Resume checkout');
   await click('summary');
   await visible('Quantity 2');
+  await click('article:nth-of-type(2) summary');
+  await visible('Tracking number TEST-123');
+  await run("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copiedTracking=text}}})");
+  await press('Copy tracking number');
+  await visible('Tracking number copied.');
+  assert.equal(await run('window.copiedTracking'), 'TEST-123');
   await click('nav[aria-label="Account"] button:nth-child(3)');
   await visible('No saved addresses yet');
   await press('Add address');

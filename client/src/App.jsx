@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import RequireSession from './components/RequireSession';
 
 const Home = lazy(() => import('./pages/Home'));
@@ -34,6 +34,7 @@ export default function App() {
         <Route path="/featured" element={<Shop />} />
         <Route path="/product/:id" element={<ProductDetail />} />
         <Route path="/login" element={<Auth key="login" />} />
+        <Route path="/admin/login" element={<Navigate to="/login" replace />} />
         <Route path="/register" element={<Auth key="register" />} />
         <Route path="/account" element={<RequireSession><Account /></RequireSession>} />
         <Route path="/verify-email" element={<PasswordRecovery key="verify" />} />

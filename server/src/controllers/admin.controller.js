@@ -1,3 +1,4 @@
+import { publishedProduct } from '../services/catalog-availability.service.js';
 import { badInput, integer, decimal, optionalBoolean, text } from '../utils/input.js';
 import { recordShipment, reviewReturn, returnLineValue } from '../services/fulfillment.service.js';
 import { refundPayment } from '../services/payment-refund.service.js';
@@ -22,6 +23,7 @@ function productData(input) {
   if (isActive && [material, silverPurity].some(value => /recycled/i.test(value))) {
     throw badInput('Products identified as recycled silver must remain archived.');
   }
+  if (input.fitNotes != null && (typeof input.fitNotes !== 'string' || input.fitNotes.length > 600)) throw badInput('Measurements must be 600 characters or fewer');
   return {
     name: text(input.name, 'name'),
     slug: text(input.slug, 'slug'),
@@ -33,10 +35,21 @@ function productData(input) {
     compareAtCents: input.compareAtPrice == null || input.compareAtPrice === '' ? null : cents(input.compareAtPrice),
     silverPurity,
     weightGrams: input.weightGrams == null || input.weightGrams === '' ? null : decimal(input.weightGrams, 'weightGrams', 999999.99),
+    fitNotes: input.fitNotes === undefined ? undefined : input.fitNotes?.trim() || null,
     isFeatured: optionalBoolean(input.isFeatured, 'isFeatured', false),
     isNewArrival: optionalBoolean(input.isNewArrival, 'isNewArrival', false),
     isActive,
   };
+}
+
+function productImages(images, name) {
+  if (!Array.isArray(images) || images.length > 12) throw badInput('Provide up to 12 product images');
+  return images.map((image, sortOrder) => {
+    const url = text(image?.url ?? image, 'image URL');
+    const localImage = url.startsWith('/') && !url.startsWith('//') && !url.includes('\\');
+    if (!localImage && (!URL.canParse(url) || new URL(url).protocol !== 'https:')) throw badInput('Use an HTTPS image URL or a local asset path');
+    return { url, altText: text(image?.altText || name, 'image description'), sortOrder };
+  });
 }
 
 function searchFilter(query) {
@@ -46,7 +59,21 @@ function searchFilter(query) {
   return term ? { contains: term.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' } : null;
 }
 
+function stateFilter(value, options) {
+  if (value !== undefined && !options.includes(value)) throw badInput('Invalid status filter');
+  return value;
+}
+
+function auditDate(value) {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw badInput('Invalid date');
+  const date = new Date(value);
+  if (!Number.isFinite(+date) || date.toISOString().slice(0, 10) !== value) throw badInput('Invalid date');
+  return date;
+}
+
 async function adminPage(query, model, where, select, sort = 'createdAt', direction = 'desc') {
+  if (query.direction !== undefined) direction = stateFilter(query.direction, ['asc', 'desc']);
   const { page, limit } = getPagination({ limit: 20, ...query });
   return prisma.$transaction(async tx => {
     const total = await tx[model].count({ where });
@@ -60,9 +87,12 @@ async function adminPage(query, model, where, select, sort = 'createdAt', direct
   }, { isolationLevel: 'RepeatableRead' });
 }
 
-export async function overview(_request, response, next) {
+export async function overview(request, response, next) {
   try {
-    const [[revenue], orders, customers, products, pendingOrders, completedOrders, stockRows, recentTransactions] = await Promise.all([
+    const range = request.query.range ?? 'all';
+    if (!['all', '7', '30', '90'].includes(range)) throw badInput('Invalid reporting period');
+    const since = range === 'all' ? new Date(0) : new Date(Date.now() - Number(range) * 86400000);
+    const [[revenue], [{ orders, pendingOrders, completedOrders }], customers, products, stockRows, recentTransactions, paymentExceptions, recentOrders, recentActivity, byStatus] = await Promise.all([
       prisma.$queryRaw`
         WITH refunds AS (
           SELECT "paymentId", SUM("amountCents") AS settled
@@ -76,14 +106,19 @@ export async function overview(_request, response, next) {
             FILTER (WHERE payment."refundLedgerComplete"), 0) AS net,
           COUNT(*) FILTER (WHERE NOT payment."refundLedgerComplete") AS unreconciled
         FROM "Payment" AS payment
+        JOIN "Order" AS customer_order ON customer_order.id = payment."orderId"
         LEFT JOIN refunds ON refunds."paymentId" = payment.id
         WHERE payment.status IN ('PAID', 'REFUNDED') AND payment."razorpayPaymentId" IS NOT NULL
+          AND customer_order."createdAt" >= ${since}
       `,
-      prisma.order.count(),
+      prisma.$queryRaw`
+        SELECT count(*)::int AS orders,
+          (count(*) FILTER (WHERE status IN ('PENDING', 'PAID', 'PROCESSING')))::int AS "pendingOrders",
+          (count(*) FILTER (WHERE status = 'DELIVERED'))::int AS "completedOrders"
+        FROM "Order"
+      `,
       prisma.user.count({ where: { role: 'CUSTOMER' } }),
       prisma.product.count({ where: { isActive: true } }),
-      prisma.order.count({ where: { status: { in: ['PENDING', 'PAID', 'PROCESSING'] } } }),
-      prisma.order.count({ where: { status: { in: ['DELIVERED'] } } }),
       prisma.$queryRaw`
         SELECT i.id, p.name AS product, v.name AS variant, i.quantity - i.reserved AS available,
           count(*) OVER ()::int AS total
@@ -92,9 +127,18 @@ export async function overview(_request, response, next) {
         WHERE v."isActive" AND p."isActive" AND i.quantity - i.reserved <= i."lowStockAt"
         ORDER BY available, i.id LIMIT 10
       `,
-      prisma.payment.findMany({ select: { status: true, amountCents: true, order: { select: { orderNumber: true, user: { select: { email: true } } } } }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: 8 }),
+      prisma.payment.findMany({ select: { id: true, status: true, amountCents: true, order: { select: { orderNumber: true, user: { select: { email: true } } } } }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: 8 }),
+      prisma.paymentAttempt.findMany({
+        where: { reviewReason: { not: null } },
+        select: { id: true, reviewReason: true, payment: { select: { order: { select: { orderNumber: true } } } } },
+        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], take: 8,
+      }),
+      prisma.order.findMany({ select: { id: true, orderNumber: true, totalCents: true, status: true }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: 8 }),
+      prisma.adminAuditLog.findMany({ select: { id: true, action: true, createdAt: true, admin: { select: { email: true } } }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: 6 }),
+      prisma.order.groupBy({ by: ['status'], where: { createdAt: { gte: since } }, _count: true }),
     ]);
     response.json({
+      recentOrders, recentActivity, byStatus,
       metrics: {
         revenueCents: Number(revenue.net),
         capturedCents: Number(revenue.captured),
@@ -109,6 +153,7 @@ export async function overview(_request, response, next) {
       },
       lowStock: stockRows.map(({ id, product, variant, available }) => ({ id, product: { name: product }, variant: { name: variant }, available })),
       recentTransactions,
+      paymentExceptions,
     });
   } catch (error) { next(error); }
 }
@@ -116,10 +161,17 @@ export async function overview(_request, response, next) {
 export async function listAudit(request, response, next) {
   try {
     const { entityType } = request.query;
-    const entityTypes = ['Product', 'Inventory', 'Order', 'Coupon', 'Banner', 'PaymentRefund', 'ReturnRequest', 'Review'];
+    const entityTypes = ['Product', 'Inventory', 'Order', 'Coupon', 'Banner', 'PaymentRefund', 'ReturnRequest', 'Review', 'User', 'Category', 'Collection'];
     if (entityType !== undefined && !entityTypes.includes(entityType)) throw badInput('Invalid audit entity type');
     const match = searchFilter(request.query);
+    const { actor, action, from, to } = request.query;
+    const actorMatch = searchFilter({ search: actor }), actionMatch = searchFilter({ search: action });
+    const start = auditDate(from), end = auditDate(to);
+    if (start && end && start > end) throw badInput('Start date must precede end date');
     const where = {
+      ...(actorMatch && { admin: { email: actorMatch } }),
+      ...(actionMatch && { action: actionMatch }),
+      createdAt: { gte: start, lt: end && new Date(+end + 86400000) },
       entityType,
       ...(match && { OR: [{ action: match }, { entityId: match }, { admin: { email: match } }] }),
     };
@@ -134,8 +186,10 @@ export async function listReviews(request, response, next) {
   try {
     const match = searchFilter(request.query);
     const where = match ? { OR: [{ body: match }, { title: match }, { product: { name: match } }] } : {};
+    const status = stateFilter(request.query.status, ['Published', 'Pending']);
+    if (status) where.isApproved = status === 'Published';
     response.json(await adminPage(request.query, 'review', where, {
-      id: true, title: true, body: true, rating: true, isApproved: true, product: { select: { name: true } },
+      id: true, title: true, createdAt: true, body: true, rating: true, isApproved: true, product: { select: { name: true } },
     }));
   } catch (error) { next(error); }
 }
@@ -161,13 +215,43 @@ export async function listProducts(request, response, next) {
   try {
     const match = searchFilter(request.query);
     const where = match ? { OR: [{ name: match }, { slug: match }, { variants: { some: { sku: match } } }] } : {};
+    const status = stateFilter(request.query.status, ['Published', 'Archived']);
+    if (status) where.isActive = status === 'Published';
     response.json(await adminPage(request.query, 'product', where, {
       id: true, name: true, slug: true, description: true, material: true, style: true, categoryId: true,
-      priceCents: true, compareAtCents: true, silverPurity: true, weightGrams: true,
+      priceCents: true, compareAtCents: true, silverPurity: true, weightGrams: true, fitNotes: true,
+      images: { select: { url: true, altText: true }, orderBy: { sortOrder: 'asc' } },
       isFeatured: true, isNewArrival: true, isActive: true,
-      category: { select: { name: true } },
-      variants: { where: { isActive: true }, select: { inventory: { select: { quantity: true, reserved: true } } } },
+      category: { select: { name: true } }, collections: { select: { collectionId: true } },
+      variants: { orderBy: { sku: 'asc' }, select: { id: true, sku: true, name: true, size: true, priceCents: true, isActive: true, inventory: { select: { quantity: true, reserved: true } } } },
     }, 'updatedAt'));
+  } catch (error) { next(error); }
+}
+
+function collectionLinks(ids) {
+  if (ids === undefined) return undefined;
+  if (!Array.isArray(ids) || ids.length > 100 || ids.some(id => typeof id !== 'string' || !id)) throw badInput('Invalid collections');
+  return [...new Set(ids)].map(collectionId => ({ collectionId }));
+}
+
+async function createVariantRow(tx, productId, variant) {
+  const priceCents = variant?.price == null || variant.price === '' ? null : cents(variant.price);
+  if (priceCents === 0) throw badInput('Variant price must be greater than zero');
+  const row = await tx.productVariant.create({ data: { productId, name: text(variant?.name, 'variant name'),
+    sku: text(variant?.sku, 'SKU'), size: variant.size ? text(variant.size, 'size') : null, priceCents } });
+  await tx.inventory.create({ data: { productId, variantId: row.id, quantity: integer(variant.quantity === '' ? 0 : variant.quantity ?? 0, 'opening stock') } });
+  return row;
+}
+
+export async function addVariant(req, res, next) {
+  try {
+    const row = await prisma.$transaction(async tx => {
+      const variant = await createVariantRow(tx, req.params.id, req.body);
+      await recordAdminAudit({ transaction: tx, adminId: req.userId, action: 'VARIANT_CREATED', entityType: 'Product',
+        entityId: req.params.id, newValue: variant, ipAddress: req.ip });
+      return variant;
+    });
+    res.status(201).json(row);
   } catch (error) { next(error); }
 }
 
@@ -176,13 +260,12 @@ export async function createProduct(request, response, next) {
     const input = request.body;
     if ((input.images !== undefined && !Array.isArray(input.images)) || (input.variants !== undefined && !Array.isArray(input.variants))) throw badInput('Images and variants must be arrays');
     const product = await prisma.$transaction(async (transaction) => {
-      const created = await transaction.product.create({ data: productData(input) });
+      const created = await transaction.product.create({ data: { ...productData(input), collections: { create: collectionLinks(input.collectionIds) } } });
       if (input.images?.length) {
-        await transaction.productImage.createMany({ data: input.images.map((image, index) => ({ productId: created.id, url: text(image?.url ?? image, 'image URL'), altText: text(image?.altText || input.name, 'image description'), sortOrder: index })) });
+        await transaction.productImage.createMany({ data: productImages(input.images, created.name).map(image => ({ ...image, productId: created.id })) });
       }
       for (const variant of input.variants || []) {
-        const createdVariant = await transaction.productVariant.create({ data: { productId: created.id, name: text(variant?.name, 'variant name'), size: variant.size ? text(variant.size, 'size') : null, sku: text(variant.sku, 'SKU'), priceCents: variant.price == null || variant.price === '' ? null : cents(variant.price) } });
-        await transaction.inventory.create({ data: { productId: created.id, variantId: createdVariant.id, quantity: integer(variant.quantity === '' ? 0 : variant.quantity ?? 0, 'variant stock') } });
+        await createVariantRow(transaction, created.id, variant);
       }
       const result = await transaction.product.findUnique({ where: { id: created.id }, include: { images: true, variants: { include: { inventory: true } } } });
       await recordAdminAudit({ transaction, adminId: request.userId, action: 'PRODUCT_CREATED', entityType: 'Product', entityId: created.id, newValue: { name: result.name, slug: result.slug, priceCents: result.priceCents }, ipAddress: request.ip });
@@ -195,15 +278,41 @@ export async function createProduct(request, response, next) {
 export async function updateProduct(request, response, next) {
   try {
     const data = productData(request.body);
+    const images = request.body.images === undefined ? undefined : productImages(request.body.images, data.name);
     const product = await prisma.$transaction(async (transaction) => {
       await transaction.$queryRaw`SELECT id FROM "Product" WHERE id = ${request.params.id} FOR UPDATE`;
       const previous = await transaction.product.findUnique({ where: { id: request.params.id }, select: { name: true, slug: true, priceCents: true, compareAtCents: true, isActive: true } });
       if (!previous) throw Object.assign(new Error('Product not found'), { statusCode: 404 });
-      const product = await transaction.product.update({ where: { id: request.params.id }, data, include: { category: true, images: true, variants: true } });
+      const product = await transaction.product.update({
+        where: { id: request.params.id },
+        data: { ...data, ...(request.body.collectionIds !== undefined && { collections: { deleteMany: {}, create: collectionLinks(request.body.collectionIds) } }), ...(images && { images: { deleteMany: {}, create: images } }) },
+        include: { category: true, images: true, variants: true },
+      });
       await recordAdminAudit({ transaction, adminId: request.userId, action: 'PRODUCT_UPDATED', entityType: 'Product', entityId: product.id, previousValue: previous, newValue: { name: product.name, slug: product.slug, priceCents: product.priceCents, compareAtCents: product.compareAtCents, isActive: product.isActive }, ipAddress: request.ip });
       return product;
     });
     response.json(product);
+  } catch (error) { next(error); }
+}
+
+export async function updateVariant(request, response, next) {
+  try {
+    const { id, variantId } = request.params;
+    const { sku, name, size, price } = request.body;
+    const data = { sku: text(sku, 'SKU'), name: text(name, 'variant name'),
+      size: size == null || size === '' ? null : text(size, 'size'),
+      priceCents: price == null || price === '' ? null : cents(price) };
+    if (data.priceCents === 0) throw badInput('Variant price must be greater than zero');
+    const result = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "Product" WHERE id = ${id} FOR UPDATE`;
+      const previous = await tx.productVariant.findFirst({ where: { id: variantId, productId: id } });
+      if (!previous) throw Object.assign(new Error('Variant not found for this product'), { statusCode: 404 });
+      const updated = await tx.productVariant.update({ where: { id: variantId }, data });
+      await recordAdminAudit({ transaction: tx, adminId: request.userId, action: 'VARIANT_UPDATED',
+        entityType: 'Product', entityId: id, previousValue: previous, newValue: updated, ipAddress: request.ip });
+      return updated;
+    });
+    response.json(result);
   } catch (error) { next(error); }
 }
 
@@ -227,7 +336,8 @@ export async function listOrders(request, response, next) {
     if (status !== undefined && !orderStatuses.has(status)) throw badInput('Invalid order status');
     const match = searchFilter(request.query);
     const where = {
-      status,
+      status, ...(request.query.attention === 'payment' && { payment: { OR: [{ status: 'FAILED' }, { paymentAttempts: { some: { OR: [{ status: 'FAILED' }, { reviewReason: { not: null } }] } } }] } }),
+      userId: request.query.customerId === undefined ? undefined : text(request.query.customerId, 'customer ID'),
       ...(match && { OR: [{ orderNumber: match }, { user: { email: match } }] }),
     };
     response.json(await adminPage(request.query, 'order', where, {
@@ -235,10 +345,22 @@ export async function listOrders(request, response, next) {
       user: { select: { email: true } },
       payment: { select: {
         status: true, amountCents: true, razorpayOrderId: true, razorpayPaymentId: true, refundLedgerComplete: true,
-        paymentAttempts: { where: { reviewReason: { not: null } }, select: { id: true, razorpayPaymentId: true, reviewReason: true } },
+        paymentAttempts: { where: { OR: [{ reviewReason: { not: null } }, { status: 'FAILED' }] }, select: { id: true, status: true, razorpayPaymentId: true, reviewReason: true } },
         refunds: { select: { id: true, amountCents: true, status: true }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] },
       } },
     }));
+  } catch (error) { next(error); }
+}
+
+export async function getOrderDetails(request, response, next) {
+  try {
+    const details = await prisma.order.findUnique({ where: { id: request.params.id }, select: {
+      subtotalCents: true, shippingCents: true, discountCents: true, shippingSnapshot: true,
+      shipment: { select: { carrier: true, trackingCode: true } },
+      items: { select: { id: true, productName: true, sku: true, quantity: true, unitPriceCents: true } },
+    } });
+    if (!details) throw Object.assign(new Error('Order not found'), { statusCode: 404 });
+    response.set('Cache-Control', 'no-store').json(details);
   } catch (error) { next(error); }
 }
 
@@ -283,7 +405,26 @@ export async function listCustomers(request, response, next) {
 export async function listInventory(request, response, next) {
   try {
     const match = searchFilter(request.query);
+    stateFilter(request.query.direction, ['asc', 'desc']);
     const where = match ? { OR: [{ product: { name: match } }, { variant: { name: match } }, { variant: { sku: match } }] } : {};
+    if (stateFilter(request.query.status, ['Low stock'])) {
+      const { page, limit } = getPagination({ limit: 20, ...request.query });
+      const pattern = '%' + (match?.contains || '') + '%';
+      const rows = await prisma.$queryRaw`
+        WITH matching AS (
+          SELECT i.id, i."variantId", i.quantity, i.reserved, i."lowStockAt", i."updatedAt",
+            json_build_object('name', p.name) AS product, json_build_object('name', v.name, 'sku', v.sku) AS variant
+          FROM "Inventory" i JOIN "Product" p ON p.id=i."productId" JOIN "ProductVariant" v ON v.id=i."variantId"
+          WHERE p."isActive" AND v."isActive" AND i.quantity-i.reserved <= i."lowStockAt"
+            AND (p.name ILIKE ${pattern} OR v.name ILIKE ${pattern} OR v.sku ILIKE ${pattern})
+        ), summary AS (SELECT count(*)::int AS total FROM matching)
+        SELECT summary.total, page_rows.* FROM summary LEFT JOIN LATERAL (
+          SELECT * FROM matching ORDER BY CASE WHEN ${request.query.direction === 'asc'} THEN "updatedAt" END ASC,
+            "updatedAt" DESC, id LIMIT ${limit} OFFSET LEAST(${page - 1}::bigint, GREATEST(0,(summary.total-1)/${limit})) * ${limit}
+        ) page_rows ON true`;
+      const total = rows[0].total, pages = Math.ceil(total / limit);
+      return response.json({ items: rows.filter(row => row.id), pagination: { total, pages, limit, page: Math.min(page, pages || 1) } });
+    }
     response.json(await adminPage(request.query, 'inventory', where, {
       id: true, variantId: true, quantity: true, reserved: true, lowStockAt: true,
       product: { select: { name: true } }, variant: { select: { name: true, sku: true } },
@@ -295,12 +436,13 @@ export async function adjustInventory(request, response, next) {
   try {
     const amount = integer(request.body.quantity, 'inventory adjustment', -2147483647);
     const reason = text(request.body.reason, 'reason');
+    if (reason.length > 500) throw badInput('Keep the reason to 500 characters or fewer');
     const inventory = await prisma.$transaction(async (transaction) => {
-      const [current] = await transaction.$queryRaw`SELECT quantity, reserved FROM "Inventory" WHERE "variantId" = ${request.params.variantId} FOR UPDATE`;
+      const [current] = await transaction.$queryRaw`SELECT quantity, reserved, "lowStockAt" FROM "Inventory" WHERE "variantId" = ${request.params.variantId} FOR UPDATE`;
       if (!current) throw Object.assign(new Error('Inventory not found'), { statusCode: 404 });
       if (current.quantity + amount < current.reserved || current.quantity + amount > 2147483647) throw Object.assign(new Error('Adjustment conflicts with available inventory'), { statusCode: 409 });
-      const updated = await transaction.inventory.update({ where: { variantId: request.params.variantId }, data: { quantity: { increment: amount }, movements: { create: { quantity: amount, reason, reference: request.userId } } } });
-      await recordAdminAudit({ transaction, adminId: request.userId, action: 'INVENTORY_ADJUSTED', entityType: 'Inventory', entityId: updated.id, previousValue: { quantity: current.quantity, reserved: current.reserved }, newValue: { quantity: updated.quantity, reserved: updated.reserved, reason }, ipAddress: request.ip });
+      const updated = await transaction.inventory.update({ where: { variantId: request.params.variantId }, data: { quantity: { increment: amount }, lowStockAt: request.body.lowStockAt === undefined ? undefined : integer(request.body.lowStockAt, 'low-stock threshold'), movements: { create: { quantity: amount, reason, reference: request.userId } } } });
+      await recordAdminAudit({ transaction, adminId: request.userId, action: 'INVENTORY_ADJUSTED', entityType: 'Inventory', entityId: updated.id, previousValue: { quantity: current.quantity, reserved: current.reserved, lowStockAt: current.lowStockAt }, newValue: { quantity: updated.quantity, reserved: updated.reserved, lowStockAt: updated.lowStockAt, reason }, ipAddress: request.ip });
       return updated;
     });
     response.json(inventory);
@@ -310,7 +452,7 @@ export async function adjustInventory(request, response, next) {
 export async function listCoupons(request, response, next) {
   try {
     const match = searchFilter(request.query);
-    response.json(await adminPage(request.query, "coupon", match ? { code: match } : {}, { id: true, code: true, discountType: true, discountValue: true, uses: true, maxUses: true }));
+    response.json(await adminPage(request.query, "coupon", match ? { code: match } : {}, { id: true, code: true, discountType: true, discountValue: true, uses: true, maxUses: true, minimumCents: true, expiresAt: true, isActive: true }));
   } catch (error) { next(error); }
 }
 
@@ -332,6 +474,33 @@ export async function createCoupon(request, response, next) {
   } catch (error) { next(error); }
 }
 
+export async function updateCoupon(request, response, next) {
+  try {
+    const { id } = request.params;
+    const input = request.body;
+    const result = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "Coupon" WHERE id = ${id} FOR UPDATE`;
+      const previous = await tx.coupon.findUnique({ where: { id } });
+      if (!previous) throw Object.assign(new Error('Coupon not found'), { statusCode: 404 });
+      const { discountType, discountValue, minimumCents, maxUses } = { ...previous, ...input };
+      if (!['PERCENTAGE', 'FIXED'].includes(discountType)) throw badInput('Invalid discount type');
+      const cap = maxUses == null || maxUses === '' ? null : integer(maxUses, 'maximum uses', 1);
+      if (cap !== null && cap < previous.uses) throw badInput('Maximum uses cannot be below existing redemptions and holds');
+      const expiresAt = input.expiresAt === undefined ? previous.expiresAt : input.expiresAt ? new Date(text(input.expiresAt, 'expiry date')) : null;
+      if (expiresAt && !Number.isFinite(expiresAt.getTime())) throw badInput('Invalid expiry date');
+      const updated = await tx.coupon.update({ where: { id }, data: {
+        isActive: optionalBoolean(input.isActive, 'isActive', previous.isActive),
+        discountType, discountValue: integer(discountValue, 'discount value', 1, discountType === 'PERCENTAGE' ? 100 : 2147483647),
+        minimumCents: integer(minimumCents, 'minimum spend'), maxUses: cap, expiresAt,
+      } });
+      await recordAdminAudit({ transaction: tx, adminId: request.userId, action: 'COUPON_UPDATED',
+        entityType: 'Coupon', entityId: id, previousValue: previous, newValue: updated, ipAddress: request.ip });
+      return updated;
+    });
+    response.json(result);
+  } catch (error) { next(error); }
+}
+
 export async function listNewsletter(request, response, next) {
   try {
     const match = searchFilter(request.query);
@@ -345,17 +514,44 @@ export async function listTaxonomy(_request, response, next) {
       prisma.category.findMany({ include: { _count: { select: { products: true } } }, orderBy: { name: 'asc' } }),
       prisma.collection.findMany({ include: { _count: { select: { products: true } } }, orderBy: { name: 'asc' } }),
     ]);
-    response.json({ categories, collections });
+    const [visibleCategories, visibleCollections] = await Promise.all([
+      prisma.category.findMany({ select: { id: true, _count: { select: { products: { where: publishedProduct } } } } }),
+      prisma.collection.findMany({ select: { id: true, _count: { select: { products: { where: { product: publishedProduct } } } } } }),
+    ]);
+    const withVisible = (rows, visible) => {
+      const counts = new Map(visible.map(row => [row.id, row._count.products]));
+      return rows.map(row => ({ ...row, publishedProducts: counts.get(row.id) ?? 0 }));
+    };
+    response.json({ categories: withVisible(categories, visibleCategories), collections: withVisible(collections, visibleCollections) });
+  } catch (error) { next(error); }
+}
+
+function bannerData(input) {
+  const imageUrl = productImages([input.imageUrl], 'Banner')[0].url;
+  const href = input.href ? text(input.href, 'link') : null;
+  if (href && (!href.startsWith('/') || href.startsWith('//') || href.includes('\\') || /\s/.test(href))) throw badInput('Use a storefront path beginning with /');
+  return { title: text(input.title, 'title'), subtitle: input.subtitle ? text(input.subtitle, 'subtitle') : null,
+    imageUrl, href, sortOrder: integer(input.sortOrder ?? 0, 'priority', -2147483648), isActive: optionalBoolean(input.isActive, 'publication', true) };
+}
+
+export async function updateBanner(req, res, next) {
+  try {
+    const result = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "Banner" WHERE id = ${req.params.id} FOR UPDATE`;
+      const before = await tx.banner.findUniqueOrThrow({ where: { id: req.params.id } });
+      const after = await tx.banner.update({ where: { id: before.id }, data: bannerData({ ...before, ...req.body }) });
+      await recordAdminAudit({ transaction: tx, adminId: req.userId, action: 'BANNER_UPDATED', entityType: 'Banner', entityId: before.id,
+        previousValue: before, newValue: after, ipAddress: req.ip });
+      return after;
+    });
+    res.json(result);
   } catch (error) { next(error); }
 }
 
 export async function createBanner(request, response, next) {
   try {
-    const { title, subtitle, imageUrl, href, sortOrder } = request.body;
-    if ([subtitle, href].some((value) => value != null && typeof value !== 'string')) throw badInput('Invalid banner description or link');
-    if (!title || !imageUrl) throw Object.assign(new Error('Banner title and image URL are required'), { statusCode: 400 });
     const banner = await prisma.$transaction(async (transaction) => {
-      const banner = await transaction.banner.create({ data: { title: text(title, 'title'), subtitle, imageUrl: text(imageUrl, 'image URL'), href, sortOrder: integer(sortOrder ?? 0, 'sort order', -2147483648) } });
+      const banner = await transaction.banner.create({ data: bannerData(request.body) });
       await recordAdminAudit({ transaction, adminId: request.userId, action: 'BANNER_CREATED', entityType: 'Banner', entityId: banner.id, newValue: { title: banner.title, href: banner.href }, ipAddress: request.ip });
       return banner;
     });
@@ -366,7 +562,7 @@ export async function createBanner(request, response, next) {
 export async function listBanners(request, response, next) {
   try {
     const match = searchFilter(request.query);
-    response.json(await adminPage(request.query, "banner", match ? { title: match } : {}, { id: true, title: true, imageUrl: true, isActive: true, sortOrder: true }, 'sortOrder', 'asc'));
+    response.json(await adminPage(request.query, "banner", match ? { title: match } : {}, { id: true, title: true, subtitle: true, href: true, imageUrl: true, isActive: true, sortOrder: true }, 'sortOrder', 'asc'));
   } catch (error) { next(error); }
 }
 
@@ -386,13 +582,16 @@ export async function archiveBanner(request, response, next) {
 
 export async function listReturns(request, response, next) {
   try {
-    const page = integer(request.query.page ?? 1, 'page', 1, 1000000);
-    const [rows, total] = await prisma.$transaction([prisma.returnRequest.findMany({
-      include: { order: { select: { orderNumber: true, subtotalCents: true, discountCents: true, items: true } },
-        orderItem: true, refunds: { select: { status: true, amountCents: true } } },
-      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: 25, skip: (page - 1) * 25,
-    }), prisma.returnRequest.count()]);
-    response.json({ total, items: rows.map(({ order, ...row }) => ({ ...row, orderNumber: order.orderNumber, maximumCents: returnLineValue(order, row.orderItemId) })) });
+    const match = searchFilter(request.query);
+    const status = stateFilter(request.query.status, ['REQUESTED','APPROVED','REJECTED','RECEIVED','REFUNDED']);
+    const where = { status, ...(match && { OR: [{ reason: match }, { order: { orderNumber: match } }, { orderItem: { productName: match } }] }) };
+    const result = await adminPage({ limit: 25, ...request.query }, 'returnRequest', where, {
+      id: true, orderId: true, orderItemId: true, reason: true, status: true, createdAt: true, updatedAt: true,
+      order: { select: { orderNumber: true, subtotalCents: true, discountCents: true, items: true } },
+      orderItem: true, refunds: { select: { status: true, amountCents: true } },
+    });
+    response.json({ total: result.pagination.total, pagination: result.pagination, items: result.items.map(({ order, ...row }) =>
+      ({ ...row, orderNumber: order.orderNumber, maximumCents: returnLineValue(order, row.orderItemId) })) });
   } catch (error) { next(error); }
 }
 
@@ -405,5 +604,60 @@ export async function manageReturn(request, response, next) {
       const refund = await refundPayment({ ...context, amountCents: request.body.amountCents, idempotencyKey: request.get('Idempotency-Key') });
       response.status(['REQUESTED','PENDING'].includes(refund.status) ? 202 : 200).json({ status: refund.status, amountCents: refund.amountCents });
     } else response.json(await reviewReturn({ ...context, status: request.body.status, restock: request.body.restock }));
+  } catch (error) { next(error); }
+}
+
+export async function listMovements(req, res, next) {
+  try {
+    const match = searchFilter(req.query);
+    res.json(await adminPage(req.query, 'inventoryMovement', { inventory: { variantId: req.params.variantId }, ...(match && { reason: match }) },
+      { id: true, createdAt: true, quantity: true, reason: true }));
+  } catch (error) { next(error); }
+}
+
+export async function saveTaxonomy(req, res, next) {
+  try {
+    const { type, id } = req.params;
+    const model = stateFilter(type, ['category', 'collection']);
+    const data = { name: text(req.body.name, 'name'), slug: text(req.body.slug, 'slug'), description: req.body.description || null };
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(data.slug)) throw badInput('Use lowercase words separated by hyphens for the slug');
+    if (data.description !== null && typeof data.description !== 'string') throw badInput('Invalid description');
+    const result = await prisma.$transaction(async tx => {
+      if (id && model === 'category') await tx.$queryRaw`SELECT id FROM "Category" WHERE id=${id} FOR UPDATE`;
+      if (id && model === 'collection') await tx.$queryRaw`SELECT id FROM "Collection" WHERE id=${id} FOR UPDATE`;
+      const before = id && await tx[model].findUniqueOrThrow({ where: { id } });
+      const after = id ? await tx[model].update({ where: { id }, data }) : await tx[model].create({ data });
+      await recordAdminAudit({ transaction: tx, adminId: req.userId, entityType: model === 'category' ? 'Category' : 'Collection',
+        entityId: after.id, action: id ? 'TAXONOMY_UPDATED' : 'TAXONOMY_CREATED', previousValue: before, newValue: after });
+      return after;
+    });
+    res.status(id ? 200 : 201).json(result);
+  } catch (error) { next(error); }
+}
+
+export async function notifications(req, res, next) {
+  try {
+    const snapshot = new Date();
+    const { adminReadAt } = await prisma.user.findUniqueOrThrow({ where: { id: req.userId }, select: { adminReadAt: true } });
+    const window = { gt: adminReadAt ?? new Date(0), lte: snapshot };
+    const [orders, returns, reviews, failedPayments, [stock]] = await Promise.all([
+      prisma.order.count({ where: { createdAt: window } }),
+      prisma.returnRequest.count({ where: { createdAt: window } }),
+      prisma.review.count({ where: { createdAt: window } }),
+      prisma.paymentAttempt.count({ where: { updatedAt: window, OR: [{ status: 'FAILED' }, { reviewReason: { not: null } }] } }),
+      prisma.$queryRaw`SELECT count(*)::int AS count FROM "Inventory" i JOIN "ProductVariant" v ON v.id=i."variantId"
+        JOIN "Product" p ON p.id=i."productId" WHERE p."isActive" AND v."isActive" AND i.quantity-i.reserved<=i."lowStockAt"
+        AND i."updatedAt" > ${window.gt} AND i."updatedAt" <= ${snapshot}`,
+    ]);
+    res.json({ snapshot, orders, returns, reviews, failedPayments, lowStock: stock.count });
+  } catch (error) { next(error); }
+}
+
+export async function readNotifications(req, res, next) {
+  try {
+    const through = new Date(text(req.body.through, 'notification timestamp'));
+    if (!Number.isFinite(+through) || +through > Date.now()) throw badInput('Invalid notification timestamp');
+    await prisma.user.updateMany({ where: { id: req.userId, OR: [{ adminReadAt: null }, { adminReadAt: { lt: through } }] }, data: { adminReadAt: through } });
+    res.json({ through });
   } catch (error) { next(error); }
 }

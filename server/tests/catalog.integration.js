@@ -186,7 +186,7 @@ it('filters and sorts the whole catalog before slicing a twelve-item page', asyn
       const id = categoryId + '-' + String(i).padStart(2, '0');
       ids.push(id);
       await prisma.product.create({ data: { id, slug: id, name: 'Page test', categoryId, description: 'Fixture',
-        material: i === 14 ? 'Recycled Silver' : 'Sterling Silver', style: 'Plain', priceCents: i === 14 ? 20000 : 10000,
+        material: i === 14 ? 'Fine Silver' : 'Sterling Silver', style: 'Plain', priceCents: i === 14 ? 20000 : 10000,
         createdAt: new Date(Date.UTC(2025, 0, i + 1)), variants: { create: { name: 'Size', sku: id } } } });
     }
     const price = 'sort=Price+low+to+high';
@@ -196,13 +196,13 @@ it('filters and sorts the whole catalog before slicing a twelve-item page', asyn
     assert.deepEqual(first.items.concat(second.items).map((p) => p.id), ids);
     assert.equal((await browse('sort=Newest')).items[0].id, ids[14]);
     assert.equal((await browse('sort=Price+high+to+low')).items[0].id, ids[14]);
-    const filter = 'material=Recycled+Silver';
+    const filter = 'material=Fine+Silver';
     const match = await browse(filter);
     assert.deepEqual(match.items.map((p) => p.id), [ids[14]]);
     assert.equal(match.pagination.total, 1);
     const stale = new URLSearchParams(filter + '&page=8');
     const corrected = correctedPageParams(stale, (await browse(stale)).pagination);
-    assert.equal(corrected.get('material'), 'Recycled Silver');
+    assert.equal(corrected.get('material'), 'Fine Silver');
     assert.equal(corrected.has('page'), false);
     assert.deepEqual((await browse(corrected)).items.map((p) => p.id), [ids[14]]);
     assert.equal((await browse('page=2junk')).pagination.page, 1);

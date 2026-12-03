@@ -10,3 +10,7 @@
 .wishlist:focus-visible, .quickAdd:focus-visible { outline-offset: -3px; outline: 2px solid var(--focus); box-shadow: 0 0 0 2px var(--surface); }
 .info a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .price { font-size: 14px; }
+
+.placeholder { display: grid; align-content: center; height: 100%; padding: 10px; text-align: center; color: var(--muted); }
+.placeholder small { display: block; }
+.imageWrap > a:first-child { display: block; height: 100%; }

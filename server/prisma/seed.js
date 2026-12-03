@@ -36,12 +36,7 @@ async function main() {
     if (item.isFeatured) await prisma.productCollection.upsert({ where: { productId_collectionId: { productId: product.id, collectionId: collectionIds['best-sellers'] } }, create: { productId: product.id, collectionId: collectionIds['best-sellers'] }, update: {} });
     if (item.isNewArrival) await prisma.productCollection.upsert({ where: { productId_collectionId: { productId: product.id, collectionId: collectionIds['new-arrivals'] } }, create: { productId: product.id, collectionId: collectionIds['new-arrivals'] }, update: {} });
   }
-  const adminPasswordHash = await bcrypt.hash('WeiroAdmin@2026!', 12);
-  await prisma.user.upsert({
-    where: { email: 'admin@weiro.com' },
-    create: { email: 'admin@weiro.com', firstName: 'WEIRO', lastName: 'Admin', passwordHash: adminPasswordHash, role: 'ADMIN', emailVerifiedAt: new Date() },
-    update: { role: 'ADMIN', passwordHash: adminPasswordHash, emailVerifiedAt: new Date() },
-  });
+  // Administrator provisioning is independent of the demo catalogue seed.
   const customerPasswordHash = await bcrypt.hash('WeiroDemo@2026!', 12);
   await prisma.user.upsert({
     where: { email: 'demo@weiro.com' },

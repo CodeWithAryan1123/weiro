@@ -4,8 +4,10 @@ import { withBrowser } from './browser-fixture.mjs';
 const user = { id: 'fixture', firstName: 'Google', lastName: 'Buyer', role: 'CUSTOMER' };
 let signedIn = false;
 let linked = false;
+let available = false;
 await withBrowser(async (path, req, json) => {
-  if (path === '/api/auth/google/config') return json({ enabled: true });
+  if (path === '/api/auth/google/config') return available
+    ? json({ enabled: true }) : json({ error: 'Temporarily unavailable' }, 503);
   if (path === '/api/auth/google/challenge') return json({ clientId: 'fixture', nonce: 'local-nonce' });
   if (path === '/api/auth/google/login' || path === '/api/auth/google/link') {
     let body = '';
@@ -24,9 +26,11 @@ await withBrowser(async (path, req, json) => {
     let options;
     window.google = {accounts:{id:{
       initialize(config) { options = config; },
-      renderButton(target) {
+      renderButton(target, styling) {
         const button = document.createElement('button');
         button.textContent = 'Continue with Google';
+        button.style.width = styling.width + 'px';
+        button.dataset.shape = styling.shape;
         button.onclick = () => options.callback({credential:options.client_id+'-'+options.nonce});
         target.append(button);
       }
@@ -34,7 +38,13 @@ await withBrowser(async (path, req, json) => {
   ` });
   await send('Page.navigate', { url: origin + '/account?tab=profile' });
   await visible('Welcome back');
+  await visible('Retry Google sign-in');
+  available = true;
+  await press('Retry Google sign-in');
   await until(() => run("Array.from(document.querySelectorAll('button')).some(b => b.textContent === 'Continue with Google')"), 'Google login button missing');
+  assert.ok(await run("Boolean(document.querySelector('form').compareDocumentPosition(document.querySelector('[data-shape=pill]')) & Node.DOCUMENT_POSITION_FOLLOWING)"));
+  await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 800, deviceScaleFactor: 1, mobile: false });
+  await until(() => run("(() => { const button = document.querySelector('[data-shape=pill]'); return button?.clientWidth > 0 && button.getBoundingClientRect().width === button.parentElement.clientWidth; })()"), 'Google button did not resize with the sign-in card');
   await press('Continue with Google');
   await visible('Edit profile');
   await until(() => run("Array.from(document.querySelectorAll('button')).some(b => b.textContent === 'Continue with Google')"), 'Google profile button missing');

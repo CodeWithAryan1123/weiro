@@ -161,7 +161,7 @@ the schema before starting the server:
 
 ```bash
 npm run prisma:generate
-npm run prisma:migrate -- --name admin_dashboard
+npm exec --workspace server -- prisma migrate deploy
 npm --workspace server run prisma:seed
 ```
 
@@ -171,14 +171,9 @@ For local development, promote a known user to an administrator directly in Post
 UPDATE "User" SET role = 'ADMIN' WHERE email = 'admin@example.com';
 ```
 
-The seed command creates a local dummy administrator:
-
-```text
-Email:    admin@weiro.com
-Password: WeiroAdmin@2026!
-```
-
-These are development credentials only. Change or remove them before deploying.
+The catalogue seed leaves administrator provisioning to a trusted database operator. Review
+and rotate or retire older demo accounts before deploying. Role changes made in PostgreSQL
+are recorded in Admin → Audit history with the database login as the actor.
 
 ## Quality checks
 

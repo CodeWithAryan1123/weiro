@@ -1,3 +1,4 @@
+import { serveImage } from './controllers/store-image.controller.js';
 import discoveryRoutes from './routes/discovery.routes.js';
 import express from 'express';
 import cors from 'cors';
@@ -20,6 +21,7 @@ import accountRoutes from './routes/account.routes.js';
 import checkoutRoutes from './routes/checkout.routes.js';
 import paymentRoutes from './routes/payment.routes.js';
 import { webhook } from './controllers/payment.controller.js';
+import { refreshSession } from './controllers/auth.controller.js';
 import { requireAuth } from './middlewares/auth.middleware.js';
 import { errorHandler, notFound } from './middlewares/error.middleware.js';
 import adminRoutes from './routes/admin.routes.js';
@@ -41,16 +43,23 @@ app.use(cors({
     return callback(Object.assign(new Error('CORS origin is not allowed'), { statusCode: 403 }));
   },
   credentials: true,
+  exposedHeaders: ['Retry-After'],
 }));
+app.get('/api/media/:id', serveImage);
 app.use(cookieParser());
 app.post('/api/payments/webhook', limitRequests('webhook', { windowMs: 60000, limit: 600, standardHeaders: true, legacyHeaders: false }),
   express.raw({ type: 'application/json', limit: '100kb' }), webhook);
 app.use(express.json({ limit: '100kb' }));
 app.use(jsonObject);
 const authLimiter = limitRequests('auth', { windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
+const refreshLimiter = limitRequests('refresh', { windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false });
 const paymentLimiter = limitRequests('payment', { windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
 const mutationLimiter = limitRequests('mutation', { windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false, skip: (request) => ['GET', 'HEAD', 'OPTIONS'].includes(request.method) });
 app.use('/api', requireTrustedMutationOrigin);
+app.post('/api/auth/refresh', (request, response, next) => {
+  if (request.cookies?.weiro_refresh) return next();
+  response.set('Cache-Control', 'no-store').status(401).json({ error: 'Refresh session not found', session: 'guest' });
+}, refreshLimiter, refreshSession);
 app.use('/api', mutationLimiter);
 app.use(discoveryRoutes);
 app.use('/api/health', healthRoutes);

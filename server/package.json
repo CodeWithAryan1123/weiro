@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
+    "catalogue:import": "node prisma/catalogue/import.js",
     "prisma:seed": "prisma db seed"
   },
   "prisma": {

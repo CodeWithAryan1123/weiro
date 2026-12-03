@@ -47,12 +47,12 @@ after(async () => {
   await prisma?.$disconnect();
 });
 
-function request(path, { method = 'GET', body, cookies = [], key, extraHeaders } = {}) {
+function request(path, { method = 'GET', body, cookies = [], key, extraHeaders, rawBody } = {}) {
   const headers = { Origin: origin, ...extraHeaders };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookies.length) headers.Cookie = cookies.join('; ');
   if (key) headers['Idempotency-Key'] = key;
-  return fetch(`${api}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  return fetch(`${api}${path}`, { method, headers, body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)) });
 }
 
 async function readJson(response, status = 200) {

@@ -16,6 +16,7 @@ export default function Cart() {
 }
 
 function ShoppingBag() {
+  const { user } = useAuth();
   const [cart, setCart] = useState(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -117,7 +118,7 @@ function ShoppingBag() {
             <div className={styles.total}><dt>Total</dt><dd>{formatCurrency(cart.totalCents / 100)}</dd></div>
           </dl>
           {saving || error || blocked ? <button className={styles.checkout} disabled>Checkout <ArrowRight size={16} /></button>
-            : <Link to="/checkout" className={styles.checkout}>Checkout <ArrowRight size={16} /></Link>}
+            : <Link to="/checkout" className={styles.checkout}>{user ? 'Checkout' : 'Sign in to checkout'} <ArrowRight size={16} /></Link>}
           {blocked ? <p>Review the unavailable items in your bag to continue.</p> : <p>Secure checkout · <Link to="/care#returns">30-day returns</Link></p>}
         </aside>
       </div>}
